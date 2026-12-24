@@ -1,18 +1,2244 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="description" content="Calligraphy Tachometer — an anime-inspired HTML5 Canvas rhythm and brushstroke game." />
+  <meta name="description"
+    content="Calligraphy Tachometer — an anime-inspired HTML5 Canvas rhythm and brushstroke game." />
   <title>Calligraphy Tachometer — 墨速計</title>
-  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="icon" href="data:," />
+  <style>
+    :root {
+      --ink-deep: #111014;
+      --ink-shadow: #1b1822;
+      --washi-warm: #f6efe2;
+      --washi-aged: #e5d8c0;
+      --vermilion: #d63b2f;
+      --gold: #d9a441;
+      --cyan-spirit: #3ec6d8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #231f2e 0%, #111014 70%, #09080c 100%);
+      font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    .game-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+      cursor: crosshair;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+    }
+
+    .ui-hint {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(246, 239, 226, 0.65);
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      pointer-events: none;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+      transition: opacity 0.4s ease;
+    }
+  </style>
 </head>
+
 <body>
   <main class="game-shell" aria-label="Calligraphy Tachometer Game">
     <canvas id="gameCanvas" tabindex="0"></canvas>
     <div id="uiHint" class="ui-hint" aria-live="polite"></div>
   </main>
 
-  <script type="module" src="js/main.js"></script>
+  <script>
+    (() => {
+      // ../ct/js/config.js
+      var VIRTUAL_WIDTH = 1280;
+      var VIRTUAL_HEIGHT = 720;
+      var PALETTE = {
+        inkDeep: "#121016",
+        inkMid: "#24202e",
+        inkSoft: "#494257",
+        washiLight: "#faf5ea",
+        washiWarm: "#efe5d1",
+        washiEdge: "#d9c9ac",
+        vermilion: "#d63b2f",
+        vermilionGlow: "#ff6352",
+        gold: "#d9a441",
+        goldLight: "#f3d485",
+        cyan: "#3ec6d8",
+        cyanGlow: "#8ef0fc",
+        petalLight: "#ffdbe6",
+        petalMid: "#f7a9c2"
+      };
+      var LOADING_TIPS = [
+        "DRAG TO PAINT INK & CHARGE THE TACHOMETER",
+        "FAST STROKES BUILD SPIRIT RPM",
+        "PRESS SPACE OR ENTER WHEN READY",
+        "KEEP YOUR RHYTHM IN THE VERMILION ZONE"
+      ];
+
+      // ../ct/js/core/canvas.js
+      var ResponsiveCanvas = class {
+        constructor(canvas) {
+          this.canvas = canvas;
+          this.ctx = canvas.getContext("2d");
+          this.scale = 1;
+          this.offsetX = 0;
+          this.offsetY = 0;
+          this.dpr = 1;
+          this.resize = this.resize.bind(this);
+          window.addEventListener("resize", this.resize);
+          this.resize();
+        }
+        resize() {
+          const parent = this.canvas.parentElement;
+          const cssWidth = parent ? parent.clientWidth : window.innerWidth;
+          const cssHeight = parent ? parent.clientHeight : window.innerHeight;
+          this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+          this.canvas.width = Math.max(1, Math.floor(cssWidth * this.dpr));
+          this.canvas.height = Math.max(1, Math.floor(cssHeight * this.dpr));
+          const scaleX = cssWidth / VIRTUAL_WIDTH;
+          const scaleY = cssHeight / VIRTUAL_HEIGHT;
+          this.scale = Math.min(scaleX, scaleY);
+          this.offsetX = (cssWidth - VIRTUAL_WIDTH * this.scale) * 0.5;
+          this.offsetY = (cssHeight - VIRTUAL_HEIGHT * this.scale) * 0.5;
+        }
+        beginFrame() {
+          const { ctx, dpr, scale, offsetX, offsetY } = this;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, this.canvas.width / dpr, this.canvas.height / dpr);
+          const cssW = this.canvas.width / dpr;
+          const cssH = this.canvas.height / dpr;
+          const bg = ctx.createRadialGradient(
+            cssW * 0.5,
+            cssH * 0.5,
+            Math.min(cssW, cssH) * 0.1,
+            cssW * 0.5,
+            cssH * 0.5,
+            Math.max(cssW, cssH) * 0.75
+          );
+          bg.addColorStop(0, "#221d2d");
+          bg.addColorStop(1, "#0b0a0f");
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, cssW, cssH);
+          ctx.save();
+          ctx.translate(offsetX, offsetY);
+          ctx.scale(scale, scale);
+          ctx.beginPath();
+          ctx.rect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+          ctx.clip();
+        }
+        endFrame() {
+          this.ctx.restore();
+        }
+        /**
+         * Converts client (mouse/touch) coordinates into virtual canvas coordinates.
+         */
+        toVirtualPoint(clientX, clientY) {
+          const rect = this.canvas.getBoundingClientRect();
+          const x = (clientX - rect.left - this.offsetX) / this.scale;
+          const y = (clientY - rect.top - this.offsetY) / this.scale;
+          return {
+            x: Math.max(0, Math.min(VIRTUAL_WIDTH, x)),
+            y: Math.max(0, Math.min(VIRTUAL_HEIGHT, y))
+          };
+        }
+        destroy() {
+          window.removeEventListener("resize", this.resize);
+        }
+      };
+
+      // ../ct/js/core/input.js
+      var InputManager = class {
+        constructor(responsiveCanvas2) {
+          this.rc = responsiveCanvas2;
+          this.canvas = responsiveCanvas2.canvas;
+          this.pointer = {
+            x: 640,
+            y: 360,
+            prevX: 640,
+            prevY: 360,
+            vx: 0,
+            vy: 0,
+            speed: 0,
+            down: false,
+            justPressed: false,
+            justReleased: false
+          };
+          this.keys = /* @__PURE__ */ new Set();
+          this.justPressedKeys = /* @__PURE__ */ new Set();
+          this.wheel = 0;
+          this._onWheel = (e) => {
+            e.preventDefault();
+            this._updatePointer(e.clientX, e.clientY);
+            this.wheel = -Math.sign(e.deltaY);
+          };
+          this.canvas.addEventListener("wheel", this._onWheel, { passive: false });
+          this._onPointerDown = this._onPointerDown.bind(this);
+          this._onPointerMove = this._onPointerMove.bind(this);
+          this._onPointerUp = this._onPointerUp.bind(this);
+          this._onKeyDown = this._onKeyDown.bind(this);
+          this._onKeyUp = this._onKeyUp.bind(this);
+          this.canvas.addEventListener("pointerdown", this._onPointerDown);
+          window.addEventListener("pointermove", this._onPointerMove);
+          window.addEventListener("pointerup", this._onPointerUp);
+          window.addEventListener("pointercancel", this._onPointerUp);
+          window.addEventListener("keydown", this._onKeyDown);
+          window.addEventListener("keyup", this._onKeyUp);
+        }
+        _updatePointer(clientX, clientY) {
+          const pt = this.rc.toVirtualPoint(clientX, clientY);
+          this.pointer.prevX = this.pointer.x;
+          this.pointer.prevY = this.pointer.y;
+          this.pointer.x = pt.x;
+          this.pointer.y = pt.y;
+          this.pointer.vx = this.pointer.x - this.pointer.prevX;
+          this.pointer.vy = this.pointer.y - this.pointer.prevY;
+          this.pointer.speed += Math.hypot(this.pointer.vx, this.pointer.vy);
+        }
+        _onPointerDown(e) {
+          this.canvas.focus();
+          this._updatePointer(e.clientX, e.clientY);
+          this.pointer.down = true;
+          this.pointer.justPressed = true;
+        }
+        _onPointerMove(e) {
+          this._updatePointer(e.clientX, e.clientY);
+        }
+        _onPointerUp(e) {
+          if (this.pointer.down) {
+            this._updatePointer(e.clientX, e.clientY);
+            this.pointer.down = false;
+            this.pointer.justReleased = true;
+          }
+        }
+        _onKeyDown(e) {
+          if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
+          if (!this.keys.has(e.code)) {
+            this.justPressedKeys.add(e.code);
+          }
+          this.keys.add(e.code);
+        }
+        _onKeyUp(e) {
+          this.keys.delete(e.code);
+        }
+        wasKeyJustPressed(code) {
+          return this.justPressedKeys.has(code);
+        }
+        endFrame() {
+          this.pointer.justPressed = false;
+          this.pointer.justReleased = false;
+          this.pointer.vx = 0;
+          this.pointer.vy = 0;
+          this.pointer.speed = 0;
+          this.justPressedKeys.clear();
+          this.wheel = 0;
+        }
+        destroy() {
+          this.canvas.removeEventListener("pointerdown", this._onPointerDown);
+          this.canvas.removeEventListener("wheel", this._onWheel);
+          window.removeEventListener("pointermove", this._onPointerMove);
+          window.removeEventListener("pointerup", this._onPointerUp);
+          window.removeEventListener("pointercancel", this._onPointerUp);
+          window.removeEventListener("keydown", this._onKeyDown);
+          window.removeEventListener("keyup", this._onKeyUp);
+        }
+      };
+
+      // ../ct/js/core/loop.js
+      var GameLoop = class {
+        constructor(updateFn, renderFn) {
+          this.updateFn = updateFn;
+          this.renderFn = renderFn;
+          this.rafId = null;
+          this.lastTime = 0;
+          this.running = false;
+          this._tick = this._tick.bind(this);
+        }
+        start() {
+          if (this.running) return;
+          this.running = true;
+          this.lastTime = performance.now();
+          this.rafId = requestAnimationFrame(this._tick);
+        }
+        stop() {
+          this.running = false;
+          if (this.rafId !== null) {
+            cancelAnimationFrame(this.rafId);
+            this.rafId = null;
+          }
+        }
+        _tick(now) {
+          if (!this.running) return;
+          const rawDt = (now - this.lastTime) / 1e3;
+          this.lastTime = now;
+          const dt = Math.min(rawDt, 0.05);
+          this.updateFn(dt);
+          this.renderFn();
+          this.rafId = requestAnimationFrame(this._tick);
+        }
+      };
+
+      // ../ct/js/effects/particles.js
+      var ParticleSystem = class {
+        constructor() {
+          this.petals = [];
+          this.sparks = [];
+          this.seedPetals(26);
+        }
+        seedPetals(count) {
+          this.petals = [];
+          for (let i = 0; i < count; i++) {
+            this.petals.push({
+              x: Math.random() * VIRTUAL_WIDTH,
+              y: Math.random() * VIRTUAL_HEIGHT,
+              size: 5 + Math.random() * 7,
+              speedX: -28 - Math.random() * 34,
+              speedY: 18 + Math.random() * 32,
+              rot: Math.random() * Math.PI * 2,
+              rotSpeed: (Math.random() - 0.5) * 2.2,
+              swayPhase: Math.random() * Math.PI * 2,
+              alpha: 0.45 + Math.random() * 0.45,
+              color: Math.random() > 0.35 ? PALETTE.petalLight : PALETTE.petalMid
+            });
+          }
+        }
+        emitInkBurst(x, y, count = 6, color = PALETTE.inkDeep) {
+          for (let i = 0; i < count; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 40 + Math.random() * 190;
+            this.sparks.push({
+              x,
+              y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              radius: 2 + Math.random() * 4.5,
+              life: 0,
+              maxLife: 0.32 + Math.random() * 0.35,
+              color
+            });
+          }
+        }
+        update(dt, windBoost = 0) {
+          for (const p of this.petals) {
+            p.swayPhase += dt * 1.8;
+            p.x += (p.speedX - windBoost * 90) * dt + Math.sin(p.swayPhase) * 14 * dt;
+            p.y += (p.speedY + windBoost * 15) * dt;
+            p.rot += p.rotSpeed * dt;
+            if (p.x < -30 || p.y > VIRTUAL_HEIGHT + 30) {
+              p.x = VIRTUAL_WIDTH + 20 + Math.random() * 120;
+              p.y = -20 + Math.random() * (VIRTUAL_HEIGHT * 0.8);
+            }
+          }
+          for (let i = this.sparks.length - 1; i >= 0; i--) {
+            const s = this.sparks[i];
+            s.life += dt;
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.vx *= 0.94;
+            s.vy *= 0.94;
+            if (s.life >= s.maxLife) {
+              this.sparks.splice(i, 1);
+            }
+          }
+        }
+        renderPetals(ctx) {
+          ctx.save();
+          for (const p of this.petals) {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            ctx.globalAlpha = p.alpha;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.moveTo(0, -p.size);
+            ctx.bezierCurveTo(p.size * 0.8, -p.size * 0.5, p.size * 0.8, p.size * 0.6, 0, p.size);
+            ctx.bezierCurveTo(-p.size * 0.8, p.size * 0.6, -p.size * 0.8, -p.size * 0.5, 0, -p.size);
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+        renderSparks(ctx) {
+          ctx.save();
+          for (const s of this.sparks) {
+            const t = 1 - s.life / s.maxLife;
+            ctx.globalAlpha = t * 0.85;
+            ctx.fillStyle = s.color;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.radius * t, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      };
+
+      // ../ct/js/environment/steampunkBg.js
+      var SteampunkEnvironment = class {
+        constructor() {
+          this.time = 0;
+          this.gears = [
+            { x: 110, y: 120, r: 95, teeth: 14, speed: 0.28, color: "#9c7238", rim: "#c99b4f", alpha: 0.32 },
+            { x: 245, y: 215, r: 62, teeth: 10, speed: -0.42, color: "#6b4d2a", rim: "#b5843f", alpha: 0.36 },
+            { x: 1170, y: 150, r: 110, teeth: 16, speed: -0.22, color: "#8a6230", rim: "#d9a441", alpha: 0.28 },
+            { x: 1060, y: 295, r: 58, teeth: 9, speed: 0.45, color: "#594230", rim: "#b88642", alpha: 0.34 },
+            { x: 140, y: 615, r: 125, teeth: 18, speed: 0.18, color: "#5e4328", rim: "#c29248", alpha: 0.25 },
+            { x: 1165, y: 600, r: 135, teeth: 20, speed: -0.16, color: "#7a562d", rim: "#d9a441", alpha: 0.26 },
+            { x: 640, y: 315, r: 235, teeth: 28, speed: 0.08, color: "#403229", rim: "#9a7138", alpha: 0.16 }
+          ];
+          this.steamPuffs = [];
+          for (let i = 0; i < 16; i++) {
+            this.steamPuffs.push({
+              x: Math.random() < 0.5 ? Math.random() * 220 : VIRTUAL_WIDTH - Math.random() * 220,
+              y: Math.random() * VIRTUAL_HEIGHT,
+              r: 18 + Math.random() * 44,
+              speedY: 16 + Math.random() * 26,
+              speedX: (Math.random() - 0.5) * 18,
+              alpha: 0.06 + Math.random() * 0.1
+            });
+          }
+          this.fibers = [];
+          for (let i = 0; i < 24; i++) {
+            this.fibers.push({
+              x: Math.random() * VIRTUAL_WIDTH,
+              y: Math.random() * VIRTUAL_HEIGHT,
+              len: 40 + Math.random() * 140,
+              angle: (Math.random() - 0.5) * 0.5,
+              alpha: 0.04 + Math.random() * 0.06
+            });
+          }
+        }
+        update(dt, rpmBoost = 0) {
+          this.time += dt * (1 + rpmBoost * 1.4);
+          for (const s of this.steamPuffs) {
+            s.y -= s.speedY * dt;
+            s.x += (s.speedX + Math.sin(this.time * 0.8 + s.r) * 8) * dt;
+            if (s.y + s.r < -20) {
+              s.y = VIRTUAL_HEIGHT + s.r + 10;
+              s.x = Math.random() < 0.5 ? Math.random() * 240 : VIRTUAL_WIDTH - Math.random() * 240;
+            }
+          }
+        }
+        render(ctx, theme = "dark") {
+          this._renderParchmentBase(ctx, theme);
+          this._renderPipes(ctx, theme);
+          this._renderGears(ctx, theme);
+          this._renderSteam(ctx, theme);
+          this._renderFrameRivets(ctx, theme);
+        }
+        _renderParchmentBase(ctx, theme) {
+          const grad = ctx.createRadialGradient(
+            VIRTUAL_WIDTH * 0.5,
+            VIRTUAL_HEIGHT * 0.42,
+            60,
+            VIRTUAL_WIDTH * 0.5,
+            VIRTUAL_HEIGHT * 0.5,
+            860
+          );
+          if (theme === "parchment") {
+            grad.addColorStop(0, PALETTE.washiLight);
+            grad.addColorStop(0.65, PALETTE.washiWarm);
+            grad.addColorStop(1, "#cbb692");
+          } else {
+            grad.addColorStop(0, "#2a2230");
+            grad.addColorStop(0.55, "#1d1724");
+            grad.addColorStop(1, "#100d15");
+          }
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+          ctx.save();
+          for (const f of this.fibers) {
+            const shimmer = 0.75 + 0.25 * Math.sin(this.time * 0.9 + f.x * 0.01);
+            ctx.strokeStyle = theme === "parchment" ? `rgba(110, 82, 48, ${f.alpha * shimmer})` : `rgba(217, 164, 65, ${f.alpha * shimmer})`;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(f.x, f.y);
+            ctx.lineTo(f.x + Math.cos(f.angle) * f.len, f.y + Math.sin(f.angle) * f.len);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        _renderPipes(ctx, theme) {
+          ctx.save();
+          const pipeColor = theme === "parchment" ? "rgba(92, 66, 38, 0.28)" : "rgba(138, 98, 48, 0.35)";
+          const highlight = theme === "parchment" ? "rgba(217, 164, 65, 0.28)" : "rgba(243, 212, 133, 0.2)";
+          ctx.fillStyle = pipeColor;
+          ctx.fillRect(46, 0, 22, VIRTUAL_HEIGHT);
+          ctx.fillStyle = highlight;
+          ctx.fillRect(51, 0, 5, VIRTUAL_HEIGHT);
+          ctx.fillStyle = pipeColor;
+          ctx.fillRect(VIRTUAL_WIDTH - 68, 0, 22, VIRTUAL_HEIGHT);
+          ctx.fillStyle = highlight;
+          ctx.fillRect(VIRTUAL_WIDTH - 63, 0, 5, VIRTUAL_HEIGHT);
+          ctx.fillStyle = pipeColor;
+          ctx.fillRect(0, 44, VIRTUAL_WIDTH, 14);
+          ctx.fillStyle = highlight;
+          ctx.fillRect(0, 47, VIRTUAL_WIDTH, 3);
+          ctx.fillStyle = theme === "parchment" ? "rgba(72, 50, 28, 0.42)" : "rgba(217, 164, 65, 0.4)";
+          for (let y = 110; y < VIRTUAL_HEIGHT; y += 160) {
+            ctx.fillRect(38, y, 38, 10);
+            ctx.fillRect(VIRTUAL_WIDTH - 76, y, 38, 10);
+          }
+          ctx.restore();
+        }
+        _renderGears(ctx, theme) {
+          ctx.save();
+          for (const g of this.gears) {
+            ctx.save();
+            ctx.translate(g.x, g.y);
+            ctx.rotate(this.time * g.speed);
+            ctx.globalAlpha = theme === "parchment" ? g.alpha * 0.85 : g.alpha;
+            const outer = g.r + 12;
+            const inner = g.r - 4;
+            ctx.fillStyle = g.color;
+            ctx.strokeStyle = g.rim;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            for (let i = 0; i < g.teeth; i++) {
+              const a0 = i / g.teeth * Math.PI * 2;
+              const step = Math.PI * 2 / g.teeth;
+              ctx.lineTo(Math.cos(a0) * inner, Math.sin(a0) * inner);
+              ctx.lineTo(Math.cos(a0 + step * 0.16) * outer, Math.sin(a0 + step * 0.16) * outer);
+              ctx.lineTo(Math.cos(a0 + step * 0.46) * outer, Math.sin(a0 + step * 0.46) * outer);
+              ctx.lineTo(Math.cos(a0 + step * 0.62) * inner, Math.sin(a0 + step * 0.62) * inner);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(0, 0, g.r * 0.68, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.lineWidth = Math.max(4, g.r * 0.09);
+            for (let i = 0; i < 4; i++) {
+              const sa = i / 4 * Math.PI * 2;
+              ctx.beginPath();
+              ctx.moveTo(Math.cos(sa) * g.r * 0.2, Math.sin(sa) * g.r * 0.2);
+              ctx.lineTo(Math.cos(sa) * g.r * 0.68, Math.sin(sa) * g.r * 0.68);
+              ctx.stroke();
+            }
+            ctx.fillStyle = g.rim;
+            ctx.beginPath();
+            ctx.arc(0, 0, g.r * 0.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+        _renderSteam(ctx, theme) {
+          ctx.save();
+          for (const s of this.steamPuffs) {
+            const sg = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r);
+            if (theme === "parchment") {
+              sg.addColorStop(0, `rgba(255, 250, 240, ${s.alpha * 1.3})`);
+              sg.addColorStop(1, "rgba(255, 250, 240, 0)");
+            } else {
+              sg.addColorStop(0, `rgba(243, 212, 133, ${s.alpha * 0.9})`);
+              sg.addColorStop(1, "rgba(243, 212, 133, 0)");
+            }
+            ctx.fillStyle = sg;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        _renderFrameRivets(ctx, theme) {
+          ctx.save();
+          ctx.strokeStyle = theme === "parchment" ? "rgba(90, 62, 34, 0.35)" : "rgba(217, 164, 65, 0.38)";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(24, 24, VIRTUAL_WIDTH - 48, VIRTUAL_HEIGHT - 48);
+          const corners = [
+            [34, 34],
+            [VIRTUAL_WIDTH - 34, 34],
+            [34, VIRTUAL_HEIGHT - 34],
+            [VIRTUAL_WIDTH - 34, VIRTUAL_HEIGHT - 34]
+          ];
+          ctx.fillStyle = theme === "parchment" ? "#8c6230" : PALETTE.goldLight;
+          for (const [cx, cy] of corners) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      };
+
+      // ../ct/js/effects/magicInk.js
+      var MagicInkEffects = class {
+        constructor() {
+          this.time = 0;
+          this.wisps = [];
+          this.bursts = [];
+          for (let i = 0; i < 14; i++) {
+            this.wisps.push({
+              x: Math.random() * VIRTUAL_WIDTH,
+              y: Math.random() * VIRTUAL_HEIGHT,
+              phase: Math.random() * Math.PI * 2,
+              radius: 3 + Math.random() * 5,
+              speedY: 14 + Math.random() * 28,
+              drift: 16 + Math.random() * 24,
+              color: i % 3 === 0 ? PALETTE.cyanGlow : i % 3 === 1 ? PALETTE.vermilionGlow : PALETTE.goldLight
+            });
+          }
+        }
+        triggerBurst(x, y, color = PALETTE.cyanGlow) {
+          this.bursts.push({
+            x,
+            y,
+            r: 12,
+            maxR: 130,
+            life: 0,
+            maxLife: 0.6,
+            color
+          });
+        }
+        update(dt) {
+          this.time += dt;
+          for (const w of this.wisps) {
+            w.phase += dt * 2.2;
+            w.y -= w.speedY * dt;
+            w.x += Math.sin(w.phase) * w.drift * dt;
+            if (w.y < -20) {
+              w.y = VIRTUAL_HEIGHT + 20;
+              w.x = Math.random() * VIRTUAL_WIDTH;
+            }
+          }
+          for (let i = this.bursts.length - 1; i >= 0; i--) {
+            const b = this.bursts[i];
+            b.life += dt;
+            const t = b.life / b.maxLife;
+            b.r = 12 + (b.maxR - 12) * (1 - Math.pow(1 - t, 3));
+            if (b.life >= b.maxLife) {
+              this.bursts.splice(i, 1);
+            }
+          }
+        }
+        renderRuneCircle(ctx, cx, cy, radius, color = PALETTE.goldLight, alpha = 0.28) {
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(this.time * 0.25);
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, radius, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([10, 12]);
+          ctx.beginPath();
+          ctx.arc(0, 0, radius - 14, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const glyphs = ["墨", "速", "魂", "機"];
+          ctx.fillStyle = color;
+          ctx.font = '700 18px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          for (let i = 0; i < 4; i++) {
+            const a = i / 4 * Math.PI * 2;
+            ctx.save();
+            ctx.translate(Math.cos(a) * (radius + 14), Math.sin(a) * (radius + 14));
+            ctx.rotate(-this.time * 0.25);
+            ctx.fillText(glyphs[i], 0, 0);
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+        renderWisps(ctx) {
+          ctx.save();
+          for (const w of this.wisps) {
+            const pulse = 0.65 + Math.sin(w.phase * 1.7) * 0.35;
+            const glow = ctx.createRadialGradient(w.x, w.y, 0, w.x, w.y, w.radius * 4.5);
+            glow.addColorStop(0, w.color);
+            glow.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.globalAlpha = 0.55 * pulse;
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(w.x, w.y, w.radius * 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 0.95;
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(w.x, w.y, w.radius * 0.55, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        renderBursts(ctx) {
+          ctx.save();
+          for (const b of this.bursts) {
+            const t = 1 - b.life / b.maxLife;
+            ctx.globalAlpha = t * 0.75;
+            ctx.strokeStyle = b.color;
+            ctx.lineWidth = 4 * t;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      };
+
+      // ../ct/js/screens/loadingScreen.js
+      var LoadingScreen = class {
+        constructor(onReady) {
+          this.onReady = onReady;
+          this.particles = new ParticleSystem();
+          this.env = new SteampunkEnvironment();
+          this.magicInk = new MagicInkEffects();
+          this.progress = 0;
+          this.rpm = 0;
+          this.targetRpm = 0.12;
+          this.time = 0;
+          this.tipIndex = 0;
+          this.tipTimer = 0;
+          this.ready = false;
+          this.strokeCount = 0;
+          this.strokes = [];
+          this.currentStroke = null;
+        }
+        enter() {
+          this.progress = 0;
+          this.rpm = 0;
+          this.targetRpm = 0.1;
+          this.ready = false;
+          this.strokes = [];
+          this.currentStroke = null;
+          this.strokeCount = 0;
+        }
+        update(dt, input2) {
+          this.time += dt;
+          this.tipTimer += dt;
+          if (this.tipTimer > 3.2) {
+            this.tipTimer = 0;
+            this.tipIndex = (this.tipIndex + 1) % LOADING_TIPS.length;
+          }
+          const p = input2.pointer;
+          if (p.justPressed) {
+            if (this.ready) {
+              this.onReady();
+              return;
+            }
+            const inkColor = this.strokeCount % 3 === 0 ? PALETTE.vermilion : this.strokeCount % 3 === 1 ? PALETTE.cyan : PALETTE.inkDeep;
+            this.currentStroke = {
+              points: [{ x: p.x, y: p.y, w: 12 }],
+              alpha: 1,
+              hue: inkColor
+            };
+            this.strokes.push(this.currentStroke);
+            this.strokeCount++;
+            this.particles.emitInkBurst(p.x, p.y, 8, inkColor);
+            this.magicInk.triggerBurst(p.x, p.y, inkColor === PALETTE.inkDeep ? PALETTE.goldLight : inkColor);
+          }
+          if (p.down && this.currentStroke) {
+            const speed = p.speed;
+            if (speed > 1.2) {
+              const dynamicWidth = Math.max(3, Math.min(20, 18 - speed * 0.18));
+              this.currentStroke.points.push({ x: p.x, y: p.y, w: dynamicWidth });
+              if (this.currentStroke.points.length > 90) {
+                this.currentStroke.points.shift();
+              }
+              const boost = Math.min(1, speed / 34);
+              this.targetRpm = Math.min(1, Math.max(this.targetRpm, 0.25 + boost * 0.75));
+              this.progress = Math.min(1, this.progress + dt * (0.14 + boost * 0.26));
+              if (speed > 14 && Math.random() < 0.45) {
+                this.particles.emitInkBurst(p.x, p.y, 2, this.currentStroke.hue);
+              }
+            }
+          }
+          if (p.justReleased) {
+            this.currentStroke = null;
+          }
+          if (this.ready && (input2.wasKeyJustPressed("Space") || input2.wasKeyJustPressed("Enter"))) {
+            this.onReady();
+            return;
+          }
+          if (!this.ready) {
+            this.progress = Math.min(1, this.progress + dt * 0.11);
+          }
+          this.targetRpm = Math.max(this.ready ? 0.65 : 0.12, this.targetRpm - dt * 0.55);
+          this.rpm += (this.targetRpm - this.rpm) * Math.min(1, dt * 8);
+          for (let i = this.strokes.length - 1; i >= 0; i--) {
+            const s = this.strokes[i];
+            if (s !== this.currentStroke) {
+              s.alpha -= dt * 0.22;
+              if (s.alpha <= 0) {
+                this.strokes.splice(i, 1);
+              }
+            }
+          }
+          if (this.progress >= 1 && !this.ready) {
+            this.ready = true;
+            this.particles.emitInkBurst(VIRTUAL_WIDTH * 0.5, VIRTUAL_HEIGHT * 0.48, 26, PALETTE.vermilion);
+            this.magicInk.triggerBurst(VIRTUAL_WIDTH * 0.5, VIRTUAL_HEIGHT * 0.48, PALETTE.goldLight);
+          }
+          this.env.update(dt, this.rpm);
+          this.magicInk.update(dt);
+          this.particles.update(dt, this.rpm * 1.4);
+        }
+        render(ctx) {
+          this.env.render(ctx, "parchment");
+          this.magicInk.renderRuneCircle(ctx, VIRTUAL_WIDTH * 0.5, VIRTUAL_HEIGHT * 0.48, 210, PALETTE.vermilion, 0.22);
+          this._renderSpeedLines(ctx);
+          this._renderBrushStrokes(ctx);
+          this._renderTachometer(ctx);
+          this._renderHeaderAndFooter(ctx);
+          this.magicInk.renderWisps(ctx);
+          this.magicInk.renderBursts(ctx);
+          this.particles.renderPetals(ctx);
+          this.particles.renderSparks(ctx);
+        }
+        _renderSpeedLines(ctx) {
+          if (this.rpm < 0.22) return;
+          ctx.save();
+          ctx.translate(VIRTUAL_WIDTH * 0.5, VIRTUAL_HEIGHT * 0.48);
+          ctx.strokeStyle = `rgba(18, 16, 22, ${(this.rpm - 0.2) * 0.16})`;
+          ctx.lineWidth = 2;
+          const count = 20;
+          for (let i = 0; i < count; i++) {
+            const angle = i / count * Math.PI * 2 + this.time * (0.4 + this.rpm * 0.8);
+            const inner = 250 + Math.sin(this.time * 6 + i) * 20;
+            const outer = 680;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+            ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        _renderBrushStrokes(ctx) {
+          ctx.save();
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          for (const s of this.strokes) {
+            if (s.points.length < 2) continue;
+            ctx.globalAlpha = s.alpha * 0.84;
+            ctx.strokeStyle = s.hue;
+            for (let i = 1; i < s.points.length; i++) {
+              const a = s.points[i - 1];
+              const b = s.points[i];
+              ctx.lineWidth = b.w;
+              ctx.beginPath();
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+        }
+        _renderTachometer(ctx) {
+          const cx = VIRTUAL_WIDTH * 0.5;
+          const cy = VIRTUAL_HEIGHT * 0.48;
+          const radius = 165;
+          const startAngle = Math.PI * 0.75;
+          const endAngle = Math.PI * 2.25;
+          const span = endAngle - startAngle;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.strokeStyle = PALETTE.inkDeep;
+          ctx.lineWidth = 10;
+          ctx.beginPath();
+          ctx.arc(0, 0, radius + 16, startAngle, endAngle);
+          ctx.stroke();
+          const progAngle = startAngle + span * this.progress;
+          ctx.strokeStyle = this.ready ? PALETTE.vermilion : PALETTE.gold;
+          ctx.lineWidth = 8;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.arc(0, 0, radius - 4, startAngle, progAngle);
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(214, 59, 47, 0.5)";
+          ctx.lineWidth = 12;
+          ctx.lineCap = "butt";
+          ctx.beginPath();
+          ctx.arc(0, 0, radius - 22, startAngle + span * 0.76, endAngle);
+          ctx.stroke();
+          const ticks = 24;
+          for (let i = 0; i <= ticks; i++) {
+            const t = i / ticks;
+            const a = startAngle + span * t;
+            const isMajor = i % 4 === 0;
+            const inner = radius - (isMajor ? 34 : 26);
+            const outer = radius - 14;
+            ctx.strokeStyle = t > 0.76 ? PALETTE.vermilion : PALETTE.inkDeep;
+            ctx.lineWidth = isMajor ? 4 : 2;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+            ctx.lineTo(Math.cos(a) * outer, Math.sin(a) * outer);
+            ctx.stroke();
+          }
+          const needleAngle = startAngle + span * this.rpm;
+          ctx.save();
+          ctx.rotate(needleAngle);
+          ctx.fillStyle = PALETTE.vermilion;
+          ctx.beginPath();
+          ctx.moveTo(-22, -4);
+          ctx.lineTo(radius - 26, 0);
+          ctx.lineTo(-22, 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+          ctx.fillStyle = PALETTE.inkDeep;
+          ctx.beginPath();
+          ctx.arc(0, 0, 18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = PALETTE.goldLight;
+          ctx.beginPath();
+          ctx.arc(0, 0, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = PALETTE.inkDeep;
+          ctx.font = '800 40px "Segoe UI", system-ui, sans-serif';
+          ctx.fillText(this.ready ? "100%" : `${Math.floor(this.progress * 100)}%`, 0, 82);
+          ctx.fillStyle = this.ready ? PALETTE.vermilion : PALETTE.inkSoft;
+          ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
+          ctx.fillText(this.ready ? "TAP OR PRESS ENTER" : "INK RPM", 0, 114);
+          ctx.restore();
+        }
+        _renderHeaderAndFooter(ctx) {
+          ctx.save();
+          ctx.textAlign = "center";
+          ctx.fillStyle = PALETTE.vermilion;
+          ctx.fillRect(VIRTUAL_WIDTH * 0.5 - 32, 54, 64, 24);
+          ctx.fillStyle = PALETTE.washiLight;
+          ctx.font = '700 13px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+          ctx.fillText("墨速計", VIRTUAL_WIDTH * 0.5, 71);
+          ctx.fillStyle = PALETTE.inkDeep;
+          ctx.font = '900 38px "Segoe UI", system-ui, sans-serif';
+          ctx.fillText("CALLIGRAPHY TACHOMETER", VIRTUAL_WIDTH * 0.5, 122);
+          const pulse = 0.72 + Math.sin(this.time * 4) * 0.28;
+          ctx.globalAlpha = this.ready ? pulse : 0.8;
+          ctx.fillStyle = this.ready ? PALETTE.vermilion : PALETTE.inkMid;
+          ctx.font = '700 16px "Segoe UI", system-ui, sans-serif';
+          const message = this.ready ? "INK CHARGED — CLICK OR PRESS SPACE TO ENTER" : LOADING_TIPS[this.tipIndex];
+          ctx.fillText(message, VIRTUAL_WIDTH * 0.5, VIRTUAL_HEIGHT - 64);
+          ctx.restore();
+        }
+      };
+
+      // ../ct/js/entities/characters.js
+      function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
+        const breathe = Math.sin(time * 2.8) * 3;
+        const sway = Math.sin(time * 3.4) * 8;
+        ctx.save();
+        ctx.translate(x, y + breathe);
+        ctx.scale(scale, scale);
+        if (highlighted) {
+          const aura = ctx.createRadialGradient(0, -10, 15, 0, -10, 125);
+          aura.addColorStop(0, "rgba(255, 99, 82, 0.45)");
+          aura.addColorStop(1, "rgba(255, 99, 82, 0)");
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(0, -10, 125, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = PALETTE.vermilion;
+        ctx.beginPath();
+        ctx.moveTo(-22, -20);
+        ctx.quadraticCurveTo(-75, -18 + sway, -105, 16 + sway * 1.4);
+        ctx.lineTo(-92, 34 + sway * 1.2);
+        ctx.quadraticCurveTo(-55, 4 + sway, -16, -2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.save();
+        ctx.rotate(-0.42);
+        ctx.fillStyle = "#3b2c20";
+        ctx.fillRect(28, -110, 10, 175);
+        ctx.fillStyle = PALETTE.gold;
+        ctx.fillRect(25, -52, 16, 12);
+        ctx.fillStyle = PALETTE.inkDeep;
+        ctx.beginPath();
+        ctx.moveTo(26, -110);
+        ctx.quadraticCurveTo(33, -148, 42, -110);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = PALETTE.vermilionGlow;
+        ctx.beginPath();
+        ctx.arc(33, -130, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = "#1b1d2b";
+        ctx.beginPath();
+        ctx.moveTo(-48, 86);
+        ctx.lineTo(-34, -18);
+        ctx.lineTo(34, -18);
+        ctx.lineTo(50, 86);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-34, -18);
+        ctx.lineTo(-10, 86);
+        ctx.moveTo(34, -18);
+        ctx.lineTo(10, 86);
+        ctx.stroke();
+        ctx.fillStyle = "#f4d3b8";
+        ctx.fillRect(-10, -34, 20, 20);
+        ctx.beginPath();
+        ctx.arc(0, -56, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = PALETTE.inkDeep;
+        ctx.fillRect(-16, -60, 10, 7);
+        ctx.fillRect(6, -60, 10, 7);
+        ctx.fillStyle = PALETTE.goldLight;
+        ctx.fillRect(-14, -58, 6, 4);
+        ctx.fillRect(8, -58, 6, 4);
+        ctx.strokeStyle = "#6e4234";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-6, -42);
+        ctx.quadraticCurveTo(3, -38, 10, -44);
+        ctx.stroke();
+        ctx.fillStyle = "#1e223d";
+        ctx.beginPath();
+        ctx.moveTo(-32, -52);
+        ctx.lineTo(-42, -78);
+        ctx.lineTo(-18, -74);
+        ctx.lineTo(-22, -98);
+        ctx.lineTo(-2, -82);
+        ctx.lineTo(14, -104);
+        ctx.lineTo(22, -80);
+        ctx.lineTo(44, -76);
+        ctx.lineTo(31, -50);
+        ctx.lineTo(24, -68);
+        ctx.lineTo(6, -62);
+        ctx.lineTo(-8, -70);
+        ctx.lineTo(-22, -62);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      function drawMira(ctx, x, y, scale, time, highlighted = false) {
+        const breathe = Math.sin(time * 2.5 + 1.2) * 3;
+        const sway = Math.sin(time * 3.1 + 1) * 7;
+        ctx.save();
+        ctx.translate(x, y + breathe);
+        ctx.scale(scale, scale);
+        if (highlighted) {
+          const aura = ctx.createRadialGradient(0, -10, 15, 0, -10, 125);
+          aura.addColorStop(0, "rgba(62, 198, 216, 0.45)");
+          aura.addColorStop(1, "rgba(62, 198, 216, 0)");
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(0, -10, 125, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = "#7ad4df";
+        ctx.beginPath();
+        ctx.moveTo(-26, -64);
+        ctx.quadraticCurveTo(-70, -40, -64 + sway, 32);
+        ctx.quadraticCurveTo(-48, 8, -32, -28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(26, -64);
+        ctx.quadraticCurveTo(70, -40, 64 + sway, 32);
+        ctx.quadraticCurveTo(48, 8, 32, -28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.cyanGlow;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-68, 24 + sway * 0.5);
+        ctx.bezierCurveTo(-30, -10 - sway, 35, 36 + sway, 72, -16 - sway * 0.5);
+        ctx.stroke();
+        ctx.fillStyle = "#243442";
+        ctx.beginPath();
+        ctx.moveTo(-44, 86);
+        ctx.lineTo(-28, -16);
+        ctx.lineTo(28, -16);
+        ctx.lineTo(44, 86);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = PALETTE.washiLight;
+        ctx.beginPath();
+        ctx.moveTo(-28, -16);
+        ctx.lineTo(0, 6);
+        ctx.lineTo(28, -16);
+        ctx.lineTo(20, -24);
+        ctx.lineTo(-20, -24);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#f8dcc4";
+        ctx.fillRect(-9, -34, 18, 20);
+        ctx.beginPath();
+        ctx.arc(0, -56, 28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = PALETTE.inkDeep;
+        ctx.fillRect(-15, -58, 9, 8);
+        ctx.fillRect(6, -58, 9, 8);
+        ctx.fillStyle = PALETTE.cyanGlow;
+        ctx.fillRect(-13, -55, 5, 4);
+        ctx.fillRect(8, -55, 5, 4);
+        ctx.fillStyle = "#a4e3ec";
+        ctx.beginPath();
+        ctx.arc(0, -62, 30, Math.PI, Math.PI * 2);
+        ctx.lineTo(28, -52);
+        ctx.lineTo(12, -62);
+        ctx.lineTo(0, -48);
+        ctx.lineTo(-12, -62);
+        ctx.lineTo(-28, -52);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 4;
+        ctx.fillStyle = "#3ec6d8";
+        ctx.beginPath();
+        ctx.arc(-13, -82, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(13, -82, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
+        const breathe = Math.sin(time * 2.1 + 2.4) * 3.5;
+        ctx.save();
+        ctx.translate(x, y + breathe);
+        ctx.scale(scale, scale);
+        if (highlighted) {
+          const aura = ctx.createRadialGradient(0, -14, 15, 0, -14, 140);
+          aura.addColorStop(0, "rgba(214, 59, 47, 0.48)");
+          aura.addColorStop(1, "rgba(18, 16, 22, 0)");
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(0, -14, 140, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.save();
+        ctx.translate(0, -56);
+        ctx.rotate(time * 0.6);
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 56, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let i = 0; i < 8; i++) {
+          const a = i / 8 * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 48, Math.sin(a) * 48);
+          ctx.lineTo(Math.cos(a) * 66, Math.sin(a) * 66);
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.fillStyle = "#120f17";
+        ctx.beginPath();
+        ctx.moveTo(-64, 92);
+        ctx.lineTo(-48, -24);
+        ctx.lineTo(48, -24);
+        ctx.lineTo(64, 92);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#241e2e";
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-58, -14);
+        ctx.lineTo(-28, -32);
+        ctx.lineTo(-16, 6);
+        ctx.lineTo(-52, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(58, -14);
+        ctx.lineTo(28, -32);
+        ctx.lineTo(16, 6);
+        ctx.lineTo(52, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#181420";
+        ctx.beginPath();
+        ctx.moveTo(-26, -40);
+        ctx.lineTo(-30, -82);
+        ctx.lineTo(-48, -108);
+        ctx.lineTo(-14, -90);
+        ctx.lineTo(0, -104);
+        ctx.lineTo(14, -90);
+        ctx.lineTo(48, -108);
+        ctx.lineTo(30, -82);
+        ctx.lineTo(26, -40);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.vermilionGlow;
+        ctx.shadowColor = PALETTE.vermilionGlow;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(-18, -62);
+        ctx.lineTo(-4, -56);
+        ctx.lineTo(-16, -54);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(18, -62);
+        ctx.lineTo(4, -56);
+        ctx.lineTo(16, -54);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.restore();
+      }
+      var CHARACTER_ROSTER = [
+        { id: "akiro", name: "AKIRO", title: "Brush Vanguard", color: PALETTE.vermilionGlow, draw: drawAkiro },
+        { id: "mira", name: "MIRA", title: "Chrono Scribe", color: PALETTE.cyanGlow, draw: drawMira },
+        { id: "obsidian", name: "LORD OBSIDIAN", title: "Iron Sovereign", color: PALETTE.goldLight, draw: drawLordObsidian }
+      ];
+
+      // ../ct/js/game/levels.js
+      var LEVELS = [
+        {
+          id: 1,
+          name: "I. The Apprentice Workshop",
+          difficulty: "TUTORIAL",
+          desc: "Two coupled flywheels. Learn alignment and watch the pressure.",
+          wheels: 2,
+          coupling: 0.18,
+          band: 7,
+          hold: 8,
+          time: 90,
+          rise: 1,
+          intro: [
+            ["Mira", "Welcome to the Apprentice Workshop!"],
+            ["Akiro", "These needles control the speed of the flywheels?"],
+            ["Mira", "Exactly! Align the ink strokes and keep both wheels below their redlines."],
+            ["Akiro", "Let's get started!"]
+          ]
+        },
+        {
+          id: 2,
+          name: "II. The Blotting Ink Factory",
+          difficulty: "INTERMEDIATE",
+          desc: "Three flywheels. Wipe away ink spills that jam the valves.",
+          wheels: 3,
+          coupling: 0.2,
+          band: 5,
+          hold: 14,
+          time: 100,
+          rise: 1.1,
+          spillEvery: 8,
+          intro: [
+            ["Akiro", "The ink is spreading across the floor!"],
+            ["Mira", "The blotting machines are cycling. Watch their movement!"],
+            ["Akiro", "I'll adjust the tachometers without letting the pressure rise!"],
+            ["Mira", "Keep moving, Akiro!"]
+          ]
+        },
+        {
+          id: 3,
+          name: "III. The Clockwork Scroll Tower",
+          difficulty: "ADVANCED",
+          desc: "Four flywheels whose target speeds change on their own.",
+          wheels: 4,
+          coupling: 0.2,
+          band: 5,
+          hold: 18,
+          time: 120,
+          rise: 1.15,
+          spillEvery: 9,
+          shiftEvery: 26,
+          intro: [
+            ["Akiro", "These machines are connected to the entire tower!"],
+            ["Mira", "Their speeds are changing automatically!"],
+            ["Akiro", "Then I'll have to synchronize every flywheel!"],
+            ["Lord Obsidian", "Your little invention cannot defeat my machinery!"]
+          ]
+        },
+        {
+          id: 4,
+          name: "IV. The Forbidden Ink Laboratory",
+          difficulty: "EXPERT",
+          desc: "Five flywheels, reversing shafts, surges and timed valve windows.",
+          wheels: 5,
+          coupling: 0.18,
+          band: 5,
+          hold: 18,
+          time: 140,
+          rise: 1.15,
+          spillEvery: 9,
+          reverseEvery: 12,
+          wobble: 2.5,
+          windowOpen: 6,
+          windowShut: 1.5,
+          intro: [
+            ["Mira", "Akiro! The pressure is rising rapidly!"],
+            ["Akiro", "The central engine is unstable!"],
+            ["Lord Obsidian", "This laboratory will become your final resting place!"],
+            ["Akiro", "Not while I still have control of the tachometer!"]
+          ]
+        },
+        {
+          id: 5,
+          name: "V. The Grand Ink Tower",
+          difficulty: "FINAL BOSS",
+          desc: "Synchronise all five engines while Obsidian sabotages them.",
+          wheels: 5,
+          coupling: 0.2,
+          band: 5,
+          hold: 15,
+          time: 160,
+          rise: 1.2,
+          spillEvery: 8,
+          reverseEvery: 14,
+          wobble: 2,
+          windowOpen: 7,
+          windowShut: 1.5,
+          shiftEvery: 45,
+          sabotageEvery: 16,
+          boss: true,
+          intro: [
+            ["Lord Obsidian", "You have reached the end, little inventor!"],
+            ["Akiro", "Your machines have caused enough destruction!"],
+            ["Mira", "Akiro! All five tachometers must be synchronized!"],
+            ["Akiro", "This ends now!"]
+          ],
+          outro: [
+            ["Lord Obsidian", "Impossible! You restored the Grand Engine!"],
+            ["Akiro", "The kingdom belongs to its people, not your machines!"]
+          ]
+        }
+      ];
+
+      // ../ct/js/core/settings.js
+      var KEY = "calligraphyTachometer";
+      var saved = {};
+      try {
+        saved = JSON.parse(localStorage.getItem(KEY)) || {};
+      } catch {
+        saved = {};
+      }
+      var settings = { music: true, sfx: true, particles: true, highContrast: false, ...saved.settings };
+      var cleared = new Set(saved.cleared || []);
+      function save() {
+        try {
+          localStorage.setItem(KEY, JSON.stringify({ settings, cleared: [...cleared] }));
+        } catch {
+        }
+      }
+
+      // ../ct/js/screens/titleScreen.js
+      var MENU_ITEMS = [
+        { id: "start", label: "START GAME", glyph: "始", accent: PALETTE.vermilion },
+        { id: "levels", label: "LEVEL SELECTION", glyph: "章", accent: PALETTE.gold },
+        { id: "settings", label: "SETTINGS", glyph: "調", accent: PALETTE.cyan },
+        { id: "instructions", label: "INSTRUCTIONS", glyph: "書", accent: PALETTE.goldLight },
+        { id: "exit", label: "EXIT", glyph: "終", accent: "#7a687f" }
+      ];
+      var TitleScreen = class {
+        constructor(onExitToLoading, onStartLevel) {
+          this.onStartLevel = onStartLevel;
+          this.onExitToLoading = onExitToLoading || null;
+          this.particles = new ParticleSystem();
+          this.env = new SteampunkEnvironment();
+          this.magicInk = new MagicInkEffects();
+          this.time = 0;
+          this.activePanel = null;
+          this.hoveredIndex = -1;
+          this.selectedIndex = 0;
+          this.selectedLevel = 0;
+          this.selectedCharIndex = 0;
+          this.trail = [];
+          this.settings = settings;
+          this.btnX = 96;
+          this.btnStartY = 236;
+          this.btnW = 290;
+          this.btnH = 54;
+          this.btnGap = 16;
+          this.panelCloseBtn = { x: 896, y: 176, w: 38, h: 38 };
+        }
+        enter() {
+          this.time = 0;
+          this.activePanel = null;
+          this.trail = [];
+          this.hoveredIndex = -1;
+        }
+        _getButtonRect(i) {
+          return {
+            x: this.btnX,
+            y: this.btnStartY + i * (this.btnH + this.btnGap),
+            w: this.btnW,
+            h: this.btnH
+          };
+        }
+        _hitRect(px, py, r) {
+          return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+        }
+        update(dt, input2) {
+          this.time += dt;
+          const p = input2.pointer;
+          if (p.speed > 1.5) {
+            this.trail.push({ x: p.x, y: p.y, life: 1 });
+            if (this.trail.length > 26) this.trail.shift();
+          }
+          for (let i = this.trail.length - 1; i >= 0; i--) {
+            this.trail[i].life -= dt * 2.8;
+            if (this.trail[i].life <= 0) this.trail.splice(i, 1);
+          }
+          if (input2.wasKeyJustPressed("Escape") && this.activePanel) {
+            this.activePanel = null;
+            return;
+          }
+          if (this.activePanel) {
+            this._updatePanelInput(input2);
+          } else {
+            this._updateMenuInput(input2);
+          }
+          this.env.update(dt, this.hoveredIndex !== -1 ? 0.55 : 0.2);
+          this.magicInk.update(dt);
+          if (this.settings.particles) {
+            this.particles.update(dt, this.hoveredIndex !== -1 ? 0.65 : 0.28);
+          }
+        }
+        _updateMenuInput(input2) {
+          const p = input2.pointer;
+          if (input2.wasKeyJustPressed("ArrowDown") || input2.wasKeyJustPressed("KeyS")) {
+            this.selectedIndex = (this.selectedIndex + 1) % MENU_ITEMS.length;
+          }
+          if (input2.wasKeyJustPressed("ArrowUp") || input2.wasKeyJustPressed("KeyW")) {
+            this.selectedIndex = (this.selectedIndex - 1 + MENU_ITEMS.length) % MENU_ITEMS.length;
+          }
+          this.hoveredIndex = -1;
+          for (let i = 0; i < MENU_ITEMS.length; i++) {
+            if (this._hitRect(p.x, p.y, this._getButtonRect(i))) {
+              this.hoveredIndex = i;
+              this.selectedIndex = i;
+              break;
+            }
+          }
+          if (p.justPressed && this.hoveredIndex !== -1) {
+            this._activateMenuItem(this.hoveredIndex);
+          } else if (input2.wasKeyJustPressed("Enter") || input2.wasKeyJustPressed("Space")) {
+            this._activateMenuItem(this.selectedIndex);
+          }
+        }
+        _activateMenuItem(index) {
+          const item = MENU_ITEMS[index];
+          const r = this._getButtonRect(index);
+          this.magicInk.triggerBurst(r.x + r.w * 0.5, r.y + r.h * 0.5, item.accent);
+          this.particles.emitInkBurst(r.x + r.w * 0.5, r.y + r.h * 0.5, 16, item.accent);
+          if (item.id === "start") {
+            this.onStartLevel(this.selectedLevel);
+          } else {
+            this.activePanel = item.id;
+          }
+        }
+        _updatePanelInput(input2) {
+          const p = input2.pointer;
+          if (!p.justPressed) return;
+          if (this._hitRect(p.x, p.y, this.panelCloseBtn)) {
+            this.activePanel = null;
+            return;
+          }
+          if (this.activePanel === "levels") {
+            for (let i = 0; i < LEVELS.length; i++) {
+              const card = { x: 380, y: 228 + i * 64, w: 520, h: 56 };
+              if (this._hitRect(p.x, p.y, card)) {
+                this.selectedLevel = i;
+                this.magicInk.triggerBurst(card.x + card.w * 0.5, card.y + card.h * 0.5, PALETTE.goldLight);
+                this.onStartLevel(i);
+              }
+            }
+          } else if (this.activePanel === "settings") {
+            const keys = ["music", "sfx", "particles", "highContrast"];
+            for (let i = 0; i < keys.length; i++) {
+              const row = { x: 390, y: 256 + i * 70, w: 500, h: 52 };
+              if (this._hitRect(p.x, p.y, row)) {
+                this.settings[keys[i]] = !this.settings[keys[i]];
+                save();
+              }
+            }
+          } else if (this.activePanel === "exit") {
+            const confirmBtn = { x: 460, y: 390, w: 170, h: 50 };
+            const cancelBtn = { x: 650, y: 390, w: 170, h: 50 };
+            if (this._hitRect(p.x, p.y, confirmBtn)) {
+              if (this.onExitToLoading) {
+                this.onExitToLoading();
+              }
+            } else if (this._hitRect(p.x, p.y, cancelBtn)) {
+              this.activePanel = null;
+            }
+          }
+        }
+        render(ctx) {
+          this.env.render(ctx, "dark");
+          const glow = ctx.createRadialGradient(840, 380, 60, 840, 380, 420);
+          glow.addColorStop(0, "rgba(214, 59, 47, 0.28)");
+          glow.addColorStop(0.55, "rgba(62, 198, 216, 0.08)");
+          glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+          ctx.fillStyle = glow;
+          ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+          this.magicInk.renderRuneCircle(ctx, 840, 360, 235, PALETTE.goldLight, 0.2);
+          CHARACTER_ROSTER[0].draw(ctx, 645, 430, 0.96, this.time, this.hoveredIndex === 0);
+          CHARACTER_ROSTER[2].draw(ctx, 1020, 420, 1, this.time, this.hoveredIndex === 1);
+          CHARACTER_ROSTER[1].draw(ctx, 835, 445, 1.02, this.time, this.hoveredIndex === 2);
+          this._renderTitle(ctx);
+          this._renderMenuButtons(ctx);
+          if (this.trail.length > 1) {
+            ctx.save();
+            ctx.lineCap = "round";
+            for (let i = 1; i < this.trail.length; i++) {
+              const a = this.trail[i - 1];
+              const b = this.trail[i];
+              ctx.strokeStyle = `rgba(243, 212, 133, ${b.life * 0.5})`;
+              ctx.lineWidth = b.life * 7;
+              ctx.beginPath();
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+          this.magicInk.renderWisps(ctx);
+          this.magicInk.renderBursts(ctx);
+          if (this.settings.particles) {
+            this.particles.renderPetals(ctx);
+            this.particles.renderSparks(ctx);
+          }
+          if (this.activePanel) {
+            this._renderPanel(ctx);
+          }
+        }
+        _renderTitle(ctx) {
+          ctx.save();
+          ctx.textAlign = "left";
+          ctx.fillStyle = PALETTE.vermilion;
+          ctx.fillRect(this.btnX, 74, 88, 26);
+          ctx.fillStyle = PALETTE.washiLight;
+          ctx.font = '700 14px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+          ctx.fillText("墨 速 計", this.btnX + 16, 92);
+          ctx.fillStyle = PALETTE.washiLight;
+          ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
+          ctx.shadowBlur = 14;
+          ctx.font = '900 46px "Segoe UI", system-ui, sans-serif';
+          ctx.fillText("CALLIGRAPHY", this.btnX, 148);
+          ctx.fillStyle = PALETTE.goldLight;
+          ctx.font = '900 40px "Segoe UI", system-ui, sans-serif';
+          ctx.fillText("TACHOMETER", this.btnX, 192);
+          ctx.restore();
+        }
+        _renderMenuButtons(ctx) {
+          ctx.save();
+          for (let i = 0; i < MENU_ITEMS.length; i++) {
+            const item = MENU_ITEMS[i];
+            const r = this._getButtonRect(i);
+            const active = i === this.hoveredIndex || i === this.selectedIndex;
+            const offsetX = active ? 10 : 0;
+            ctx.save();
+            ctx.translate(r.x + offsetX, r.y);
+            ctx.fillStyle = active ? "rgba(28, 22, 36, 0.96)" : "rgba(18, 15, 24, 0.78)";
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(r.w, 0);
+            ctx.lineTo(r.w - 14, r.h);
+            ctx.lineTo(0, r.h);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = active ? item.accent : "rgba(217, 164, 65, 0.45)";
+            ctx.fillRect(0, 0, active ? 7 : 4, r.h);
+            ctx.strokeStyle = active ? item.accent : "rgba(243, 212, 133, 0.28)";
+            ctx.lineWidth = active ? 2 : 1.2;
+            ctx.stroke();
+            ctx.fillStyle = active ? item.accent : "rgba(246, 239, 226, 0.5)";
+            ctx.font = '700 20px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(item.glyph, 32, r.h * 0.5 + 1);
+            ctx.fillStyle = active ? PALETTE.washiLight : "rgba(246, 239, 226, 0.8)";
+            ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
+            ctx.textAlign = "left";
+            ctx.fillText(item.label, 60, r.h * 0.5 + 1);
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+        _renderPanel(ctx) {
+          ctx.save();
+          ctx.fillStyle = "rgba(10, 8, 14, 0.72)";
+          ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+          ctx.fillStyle = "#1b1624";
+          ctx.strokeStyle = PALETTE.gold;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.roundRect(340, 160, 600, 410, 12);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = PALETTE.vermilion;
+          ctx.beginPath();
+          ctx.roundRect(this.panelCloseBtn.x, this.panelCloseBtn.y, this.panelCloseBtn.w, this.panelCloseBtn.h, 6);
+          ctx.fill();
+          ctx.fillStyle = PALETTE.washiLight;
+          ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("✕", this.panelCloseBtn.x + 19, this.panelCloseBtn.y + 19);
+          ctx.textAlign = "left";
+          ctx.fillStyle = PALETTE.goldLight;
+          ctx.font = '900 26px "Segoe UI", system-ui, sans-serif';
+          if (this.activePanel === "levels") {
+            ctx.fillText("LEVEL SELECTION", 380, 206);
+            for (let i = 0; i < LEVELS.length; i++) {
+              const lv = LEVELS[i];
+              const y = 228 + i * 64;
+              const selected = i === this.selectedLevel;
+              const color = [PALETTE.cyanGlow, PALETTE.cyan, PALETTE.goldLight, PALETTE.gold, PALETTE.vermilionGlow][i];
+              ctx.fillStyle = selected ? "rgba(217, 164, 65, 0.16)" : "rgba(255, 255, 255, 0.04)";
+              ctx.strokeStyle = selected ? color : "rgba(217, 164, 65, 0.3)";
+              ctx.lineWidth = selected ? 2.5 : 1.2;
+              ctx.beginPath();
+              ctx.roundRect(380, y, 520, 56, 8);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = PALETTE.washiLight;
+              ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
+              ctx.fillText(lv.name, 400, y + 22);
+              ctx.fillStyle = "rgba(246, 239, 226, 0.72)";
+              ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
+              ctx.fillText(lv.desc, 400, y + 43);
+              ctx.textAlign = "right";
+              ctx.fillStyle = color;
+              ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
+              ctx.fillText(cleared.has(lv.id) ? `✓ ${lv.difficulty}` : lv.difficulty, 880, y + 22);
+              ctx.textAlign = "left";
+            }
+          } else if (this.activePanel === "settings") {
+            ctx.fillText("SETTINGS", 380, 206);
+            const rows = [
+              ["music", "Background Music"],
+              ["sfx", "Brush & Gear SFX"],
+              ["particles", "Sakura & Ink Particles"],
+              ["highContrast", "High Contrast Gauges"]
+            ];
+            for (let i = 0; i < rows.length; i++) {
+              const [key, label] = rows[i];
+              const y = 256 + i * 70;
+              const on = this.settings[key];
+              ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
+              ctx.beginPath();
+              ctx.roundRect(390, y, 500, 52, 8);
+              ctx.fill();
+              ctx.fillStyle = PALETTE.washiLight;
+              ctx.font = '700 18px "Segoe UI", system-ui, sans-serif';
+              ctx.fillText(label, 412, y + 27);
+              ctx.textAlign = "right";
+              ctx.fillStyle = on ? PALETTE.cyanGlow : "#8c7d91";
+              ctx.font = '800 16px "Segoe UI", system-ui, sans-serif';
+              ctx.fillText(on ? "ON" : "OFF", 868, y + 27);
+              ctx.textAlign = "left";
+            }
+          } else if (this.activePanel === "instructions") {
+            ctx.fillText("INSTRUCTIONS", 380, 206);
+            const lines = [
+              "• Drag mouse or touch across the canvas to paint ink strokes.",
+              "• Faster strokes rev the Calligraphy Tachometer RPM needle.",
+              "• In levels, hold every needle in its cyan zone to synchronise.",
+              "• Drag a wheel up or down, or use arrow keys, to turn its valve.",
+              "• Wipe ink spills by dragging. ESC closes panels or pauses."
+            ];
+            ctx.fillStyle = PALETTE.washiLight;
+            ctx.font = '600 17px "Segoe UI", system-ui, sans-serif';
+            lines.forEach((line, idx) => {
+              ctx.fillText(line, 386, 270 + idx * 50);
+            });
+          } else if (this.activePanel === "exit") {
+            ctx.textAlign = "center";
+            ctx.fillText("RETURN TO LOADING SCREEN?", 640, 290);
+            ctx.fillStyle = "rgba(246, 239, 226, 0.72)";
+            ctx.font = '500 16px "Segoe UI", system-ui, sans-serif';
+            ctx.fillText("You can recharge your ink tachometer and re-enter anytime.", 640, 336);
+            ctx.fillStyle = PALETTE.vermilion;
+            ctx.beginPath();
+            ctx.roundRect(460, 390, 170, 50, 8);
+            ctx.fill();
+            ctx.fillStyle = "#332c3d";
+            ctx.beginPath();
+            ctx.roundRect(650, 390, 170, 50, 8);
+            ctx.fill();
+            ctx.fillStyle = PALETTE.washiLight;
+            ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
+            ctx.fillText("EXIT", 545, 416);
+            ctx.fillText("CANCEL", 735, 416);
+          }
+          ctx.restore();
+        }
+      };
+
+      // ../ct/js/game/simulation.js
+      var REDLINE = 85;
+      var Simulation = class {
+        constructor(level, random = Math.random) {
+          this.level = level;
+          this.random = random;
+          this.wheels = Array.from({ length: level.wheels }, () => ({
+            valve: 50,
+            rpm: 50,
+            target: 50,
+            spill: 0,
+            dir: 1,
+            angle: 0
+          }));
+          this.pressure = 25;
+          this.sync = 0;
+          this.time = 0;
+          this.status = "playing";
+          this.reason = "";
+          this.events = [];
+          this.timers = { spill: level.spillEvery, shift: level.shiftEvery, reverse: level.reverseEvery, sabotage: level.sabotageEvery };
+          this.newTargets();
+        }
+        get timeLeft() {
+          return Math.max(0, this.level.time - this.time);
+        }
+        get windowOpen() {
+          const { windowOpen, windowShut } = this.level;
+          return !windowShut || this.time % (windowOpen + windowShut) < windowOpen;
+        }
+        coupled(values, i) {
+          const near = [values[i - 1], values[i + 1]].filter((v) => v !== void 0);
+          return values[i] + this.level.coupling * near.reduce((sum, v) => sum + (v - 50), 0);
+        }
+        /** Targets are built from a hidden valve setting, so they are always reachable. */
+        newTargets() {
+          const solution = this.wheels.map((_, i) => (i % 2 === (this.random() < 0.5 ? 0 : 1) ? 24 : 58) + this.random() * 18);
+          this.wheels.forEach((w, i) => {
+            w.target = Math.max(18, Math.min(REDLINE - this.level.band - 2, this.coupled(solution, i)));
+          });
+        }
+        adjust(i, amount) {
+          const w = this.wheels[i];
+          if (!w || this.status !== "playing" || w.spill > 0 || !this.windowOpen) return false;
+          w.valve = Math.max(0, Math.min(100, w.valve + amount));
+          return true;
+        }
+        wipe(i, amount) {
+          const w = this.wheels[i];
+          if (!w || w.spill <= 0) return false;
+          w.spill = Math.max(0, w.spill - amount);
+          return w.spill === 0;
+        }
+        inBand(w) {
+          return w.spill === 0 && Math.abs(w.rpm - w.target) <= this.level.band;
+        }
+        _every(name, dt, action) {
+          if (!this.timers[name]) return;
+          this.timers[name] -= dt;
+          if (this.timers[name] <= 0) {
+            this.timers[name] = this.level[`${name}Every`];
+            action();
+            this.events.push(name);
+          }
+        }
+        _pick() {
+          return this.wheels[Math.floor(this.random() * this.wheels.length)];
+        }
+        update(dt) {
+          this.events = [];
+          if (this.status !== "playing") return;
+          this.time += dt;
+          const L = this.level;
+          this._every("spill", dt, () => {
+            this._pick().spill = 1;
+          });
+          this._every("shift", dt, () => this.newTargets());
+          this._every("reverse", dt, () => {
+            this._pick().dir *= -1;
+          });
+          this._every("sabotage", dt, () => {
+            const w = this._pick();
+            w.valve = Math.max(0, Math.min(100, w.valve + (this.random() < 0.5 ? -18 : 18)));
+          });
+          const valves = this.wheels.map((w) => w.valve);
+          this.wheels.forEach((w, i) => {
+            const surge = (L.wobble || 0) * Math.sin(this.time * 1.7 + i * 2.1);
+            const goal = Math.max(0, Math.min(100, this.coupled(valves, i) + surge));
+            w.rpm += (goal - w.rpm) * Math.min(1, dt * 2.4);
+            w.angle += w.dir * w.rpm * dt * 0.06;
+          });
+          const count = this.wheels.length;
+          const good = this.wheels.filter((w) => this.inBand(w)).length;
+          const over = this.wheels.filter((w) => w.rpm > REDLINE).length;
+          const jammed = this.wheels.filter((w) => w.spill > 0).length;
+          let change = over * 7 + jammed * 1.2 + (count - good) / count * 1.8;
+          change *= L.rise;
+          if (good === count) change -= 6;
+          else change -= good / count * 1.2;
+          this.pressure = Math.max(0, Math.min(100, this.pressure + change * dt));
+          this.sync = good === count ? Math.min(1, this.sync + dt / L.hold) : Math.max(0, this.sync - dt / L.hold * 0.5);
+          if (this.sync >= 1) this.status = "won";
+          else if (this.pressure >= 100) {
+            this.status = "lost";
+            this.reason = "The pressure engine burst past its redline!";
+          } else if (this.timeLeft <= 0) {
+            this.status = "lost";
+            this.reason = "Time ran out before the engines were synchronised.";
+          }
+        }
+      };
+
+      // ../ct/js/core/audio.js
+      var ac = null;
+      var noteTimer = 0;
+      var note = 0;
+      var SCALE = [220, 261.6, 293.7, 329.6, 392, 329.6, 293.7, 261.6];
+      function unlock() {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!ac && Ctx) ac = new Ctx();
+        if (ac && ac.state === "suspended") ac.resume();
+      }
+      window.addEventListener("pointerdown", unlock);
+      window.addEventListener("keydown", unlock);
+      function tone(freq, length, type, volume) {
+        if (!ac || ac.state !== "running") return;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(volume, ac.currentTime);
+        gain.gain.exponentialRampToValueAtTime(1e-4, ac.currentTime + length);
+        osc.connect(gain).connect(ac.destination);
+        osc.start();
+        osc.stop(ac.currentTime + length);
+      }
+      var SOUNDS = {
+        tick: [[520, 0.05, "square", 0.025]],
+        wipe: [[300, 0.18, "triangle", 0.08]],
+        spill: [[110, 0.4, "sawtooth", 0.06]],
+        alarm: [[740, 0.12, "square", 0.04]],
+        win: [[392, 0.3, "triangle", 0.1], [523, 0.5, "triangle", 0.1], [659, 0.8, "triangle", 0.08]],
+        lose: [[180, 0.6, "sawtooth", 0.08], [90, 0.9, "sawtooth", 0.08]]
+      };
+      function play(name) {
+        if (settings.sfx) SOUNDS[name].forEach((s) => tone(...s));
+      }
+      function updateMusic(dt) {
+        noteTimer -= dt;
+        if (!settings.music || noteTimer > 0) return;
+        noteTimer = 0.55;
+        tone(SCALE[note++ % SCALE.length], 0.9, "sine", 0.035);
+      }
+
+      // ../ct/js/screens/gameScreen.js
+      var FONT = '"Segoe UI", system-ui, sans-serif';
+      var START = Math.PI * 0.75;
+      var SPAN = Math.PI * 1.5;
+      var SPEAKERS = {
+        Akiro: { draw: drawAkiro, color: PALETTE.vermilionGlow },
+        Mira: { draw: drawMira, color: PALETTE.cyanGlow },
+        "Lord Obsidian": { draw: drawLordObsidian, color: PALETTE.goldLight }
+      };
+      var PAUSE_BTN = { x: 1150, y: 66, w: 76, h: 38 };
+      var inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+      var GameScreen = class {
+        constructor(onMenu) {
+          this.onMenu = onMenu;
+          this.env = new SteampunkEnvironment();
+          this.particles = new ParticleSystem();
+          this.magicInk = new MagicInkEffects();
+          this.levelIndex = 0;
+        }
+        setLevel(index) {
+          this.levelIndex = index;
+        }
+        enter() {
+          this.level = LEVELS[this.levelIndex];
+          this.sim = new Simulation(this.level);
+          this.phase = "intro";
+          this.line = 0;
+          this.selected = 0;
+          this.drag = null;
+          this.repeat = 0;
+          this.alarm = 0;
+        }
+        _wheelPos(i) {
+          const gap = Math.min(240, 1180 / this.level.wheels);
+          return { x: VIRTUAL_WIDTH / 2 + (i - (this.level.wheels - 1) / 2) * gap, y: 380, r: Math.min(104, gap * 0.45) };
+        }
+        _buttons() {
+          if (this.phase === "paused") return [["RESUME", "resume"], ["RESTART", "retry"], ["MAIN MENU", "menu"]];
+          if (this.phase === "lost") return [["TRY AGAIN", "retry"], ["MAIN MENU", "menu"]];
+          if (this.phase === "won") {
+            const next = this.levelIndex < LEVELS.length - 1 ? [["NEXT LEVEL", "next"]] : [];
+            return [...next, ["REPLAY", "retry"], ["MAIN MENU", "menu"]];
+          }
+          return [];
+        }
+        _buttonRect(i, count) {
+          return { x: VIRTUAL_WIDTH / 2 - (count * 220 - 20) / 2 + i * 220, y: 420, w: 200, h: 54 };
+        }
+        _act(action) {
+          if (action === "resume") this.phase = "play";
+          else if (action === "retry") this.enter();
+          else if (action === "next") {
+            this.levelIndex++;
+            this.enter();
+          } else this.onMenu();
+        }
+        update(dt, input2) {
+          const p = input2.pointer;
+          const key = (...codes) => codes.some((c) => input2.wasKeyJustPressed(c));
+          const confirm = key("Enter", "Space");
+          this.env.update(dt, this.sim.pressure / 100);
+          this.magicInk.update(dt);
+          if (settings.particles) this.particles.update(dt, 0.3);
+          if (this.phase === "intro" || this.phase === "outro") {
+            const lines = this.level[this.phase];
+            if (key("Escape")) this.line = lines.length;
+            else if (confirm || p.justPressed) this.line++;
+            if (this.line >= lines.length) this.phase = this.phase === "intro" ? "play" : "won";
+            return;
+          }
+          if (this.phase !== "play") {
+            const buttons = this._buttons();
+            const hit = buttons.findIndex((_, i) => inside(p, this._buttonRect(i, buttons.length)));
+            if (p.justPressed && hit !== -1) this._act(buttons[hit][1]);
+            else if (this.phase === "paused" && key("Escape", "KeyP")) this.phase = "play";
+            else if (confirm) this._act(buttons[0][1]);
+            return;
+          }
+          if (key("Escape", "KeyP") || p.justPressed && inside(p, PAUSE_BTN)) {
+            this.phase = "paused";
+            this.drag = null;
+            return;
+          }
+          this._controls(dt, input2, key);
+          this.sim.update(dt);
+          if (this.sim.events.includes("spill")) play("spill");
+          this.alarm -= dt;
+          if (this.sim.pressure > 75 && this.alarm <= 0) {
+            this.alarm = 0.7;
+            play("alarm");
+          }
+          if (this.sim.status === "won") {
+            cleared.add(this.level.id);
+            save();
+            play("win");
+            this.magicInk.triggerBurst(VIRTUAL_WIDTH / 2, 360, PALETTE.goldLight);
+            this.line = 0;
+            this.phase = this.level.outro ? "outro" : "won";
+          } else if (this.sim.status === "lost") {
+            play("lose");
+            this.phase = "lost";
+          }
+        }
+        _controls(dt, input2, key) {
+          const p = input2.pointer;
+          const n = this.level.wheels;
+          for (let i = 0; i < n; i++) if (key(`Digit${i + 1}`, `Numpad${i + 1}`)) this.selected = i;
+          if (key("ArrowLeft", "KeyA")) this.selected = (this.selected + n - 1) % n;
+          if (key("ArrowRight", "KeyD")) this.selected = (this.selected + 1) % n;
+          const up = input2.keys.has("ArrowUp") || input2.keys.has("KeyW");
+          const down = input2.keys.has("ArrowDown") || input2.keys.has("KeyS");
+          if (key("ArrowUp", "KeyW", "ArrowDown", "KeyS")) {
+            if (this.sim.adjust(this.selected, up ? 2 : -2)) play("tick");
+            this.repeat = 0.22;
+          } else if (up !== down) {
+            this.repeat -= dt;
+            if (this.repeat <= 0) this.sim.adjust(this.selected, (up ? 1 : -1) * 28 * dt);
+          }
+          const over = this.sim.wheels.findIndex((_, i) => {
+            const w = this._wheelPos(i);
+            return Math.hypot(p.x - w.x, p.y - w.y) <= w.r + 18;
+          });
+          if (p.justPressed && over !== -1) {
+            this.selected = over;
+            this.drag = { i: over, y: p.y };
+          }
+          if (input2.wheel && over !== -1) {
+            this.selected = over;
+            if (this.sim.adjust(over, input2.wheel * 2)) play("tick");
+          }
+          if (p.down) {
+            if (over !== -1 && this.sim.wheels[over].spill > 0) {
+              if (this.sim.wipe(over, p.speed / 320)) {
+                play("wipe");
+                const w = this._wheelPos(over);
+                this.magicInk.triggerBurst(w.x, w.y, PALETTE.cyanGlow);
+              }
+              if (this.drag) this.drag.y = p.y;
+            } else if (this.drag) {
+              this.sim.adjust(this.drag.i, (this.drag.y - p.y) * 0.25);
+              this.drag.y = p.y;
+            }
+          } else {
+            this.drag = null;
+          }
+        }
+        render(ctx) {
+          this.env.render(ctx, "dark");
+          ctx.save();
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          this._renderHud(ctx);
+          this._renderShaft(ctx);
+          this.sim.wheels.forEach((w, i) => this._renderWheel(ctx, w, i));
+          this.magicInk.renderBursts(ctx);
+          if (settings.particles) this.particles.renderPetals(ctx);
+          if (this.phase === "intro" || this.phase === "outro") this._renderDialogue(ctx);
+          else if (this.phase !== "play") this._renderResult(ctx);
+          ctx.restore();
+        }
+        _text(ctx, text, x, y, size, color, weight = 700) {
+          ctx.font = `${weight} ${size}px ${FONT}`;
+          ctx.fillStyle = color;
+          ctx.fillText(text, x, y);
+        }
+        _box(ctx, x, y, w, h, fill, stroke) {
+          ctx.beginPath();
+          ctx.roundRect(x, y, w, h, 8);
+          ctx.fillStyle = fill;
+          ctx.fill();
+          if (stroke) {
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+        }
+        _bar(ctx, x, y, w, value, color, label) {
+          this._box(ctx, x, y, w, 20, "#0d0b12", "rgba(243, 212, 133, 0.5)");
+          if (value > 0.01) this._box(ctx, x + 3, y + 3, (w - 6) * value, 14, color);
+          this._text(ctx, label, x + w / 2, y - 14, 14, PALETTE.washiLight);
+        }
+        _renderHud(ctx) {
+          const s = this.sim;
+          this._box(ctx, 80, 62, 1160, 142, "rgba(16, 13, 21, 0.88)");
+          this._text(ctx, this.level.name.toUpperCase(), 640, 88, 24, PALETTE.goldLight, 900);
+          this._bar(
+            ctx,
+            130,
+            146,
+            460,
+            s.pressure / 100,
+            s.pressure > 75 ? PALETTE.vermilionGlow : PALETTE.gold,
+            `CENTRAL PRESSURE  ${Math.round(s.pressure)}%`
+          );
+          this._bar(ctx, 690, 146, 460, s.sync, PALETTE.cyan, `SYNCHRONISATION  ${Math.round(s.sync * 100)}%`);
+          this._text(ctx, `TIME ${Math.ceil(s.timeLeft)}`, 150, 88, 20, s.timeLeft < 20 ? PALETTE.vermilionGlow : PALETTE.washiLight, 800);
+          this._box(ctx, PAUSE_BTN.x, PAUSE_BTN.y, PAUSE_BTN.w, PAUSE_BTN.h, "#332c3d", PALETTE.gold);
+          this._text(ctx, "PAUSE", PAUSE_BTN.x + 38, PAUSE_BTN.y + 20, 14, PALETTE.washiLight);
+          if (this.level.windowShut) {
+            this._text(
+              ctx,
+              s.windowOpen ? "VALVE WINDOW OPEN" : "VALVES LOCKED",
+              640,
+              184,
+              15,
+              s.windowOpen ? PALETTE.cyanGlow : PALETTE.vermilionGlow,
+              800
+            );
+          }
+          this._box(ctx, 80, 560, 1160, 96, "rgba(16, 13, 21, 0.88)");
+          this._text(ctx, "Bring every needle into its cyan zone and hold until Synchronisation is full.", 640, 586, 17, PALETTE.washiLight);
+          this._text(ctx, "Select: click, 1-5 or Left/Right    Turn: drag up/down, mouse wheel or Up/Down (W/S)", 640, 614, 15, "#c9bfd0", 500);
+          this._text(ctx, "Each valve also moves its neighbours. Drag across ink spills to wipe them. P pauses.", 640, 638, 15, "#c9bfd0", 500);
+        }
+        _renderShaft(ctx) {
+          const a = this._wheelPos(0);
+          const b = this._wheelPos(this.level.wheels - 1);
+          ctx.fillStyle = "#6b4d2a";
+          ctx.fillRect(a.x, a.y - 8, b.x - a.x, 16);
+        }
+        _renderWheel(ctx, wheel, i) {
+          const { x, y, r } = this._wheelPos(i);
+          const L = this.level;
+          const hc = settings.highContrast;
+          const good = this.sim.inBand(wheel);
+          const angle = (rpm) => START + SPAN * Math.max(0, Math.min(100, rpm)) / 100;
+          const arc = (from, to, color, width, radius) => {
+            ctx.beginPath();
+            ctx.arc(0, 0, radius, angle(from), angle(to));
+            ctx.strokeStyle = color;
+            ctx.lineWidth = width;
+            ctx.stroke();
+          };
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.beginPath();
+          ctx.arc(0, 0, r + 8, 0, Math.PI * 2);
+          ctx.fillStyle = hc ? "#000" : "#1b1624";
+          ctx.fill();
+          ctx.lineWidth = i === this.selected ? 6 : 2;
+          ctx.strokeStyle = i === this.selected ? PALETTE.goldLight : "#6b4d2a";
+          ctx.stroke();
+          ctx.save();
+          ctx.rotate(wheel.angle);
+          ctx.strokeStyle = "rgba(201, 155, 79, 0.45)";
+          ctx.lineWidth = 7;
+          for (let k = 0; k < 6; k++) {
+            ctx.rotate(Math.PI / 3);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(r * 0.62, 0);
+            ctx.stroke();
+          }
+          ctx.restore();
+          arc(0, REDLINE, hc ? "#fff" : "#6d647a", 8, r - 8);
+          arc(REDLINE, 100, hc ? "#ff0000" : PALETTE.vermilion, 12, r - 8);
+          arc(wheel.target - L.band, wheel.target + L.band, hc ? "#00ff66" : PALETTE.cyanGlow, 14, r - 8);
+          ctx.save();
+          ctx.rotate(angle(wheel.rpm));
+          ctx.fillStyle = hc ? "#ffff00" : PALETTE.vermilionGlow;
+          ctx.beginPath();
+          ctx.moveTo(-14, -5);
+          ctx.lineTo(r - 12, 0);
+          ctx.lineTo(-14, 5);
+          ctx.fill();
+          ctx.restore();
+          this._text(ctx, String(Math.round(wheel.rpm)), 0, r * 0.46, r * 0.3, good ? PALETTE.cyanGlow : PALETTE.washiLight, 900);
+          this._text(ctx, wheel.dir > 0 ? "↻" : "↺", 0, -r * 0.35, 22, PALETTE.goldLight);
+          if (wheel.spill > 0) {
+            ctx.globalAlpha = 0.35 + wheel.spill * 0.6;
+            ctx.fillStyle = "#07060a";
+            for (const [dx, dy, size] of [[0, 0, 0.72], [-0.5, -0.3, 0.34], [0.52, 0.22, 0.4], [0.1, 0.55, 0.3], [0.3, -0.55, 0.22]]) {
+              ctx.beginPath();
+              ctx.arc(dx * r, dy * r, size * r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+            this._text(ctx, "WIPE!", 0, 0, 22, PALETTE.cyanGlow, 900);
+          }
+          this._text(ctx, `WHEEL ${i + 1}`, 0, r + 32, 15, PALETTE.washiLight);
+          this._box(ctx, -r * 0.7, r + 48, r * 1.4, 10, "#0d0b12");
+          this._box(ctx, -r * 0.7, r + 48, r * 1.4 * wheel.valve / 100 + 1, 10, PALETTE.gold);
+          ctx.restore();
+        }
+        _renderDialogue(ctx) {
+          const lines = this.level[this.phase];
+          const [name, text] = lines[Math.min(this.line, lines.length - 1)];
+          const who = SPEAKERS[name];
+          ctx.fillStyle = "rgba(10, 8, 14, 0.7)";
+          ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+          who.draw(ctx, 250, 370, 1.7, this.sim.time + this.line, true);
+          this._box(ctx, 140, 520, 1e3, 150, "#1b1624", who.color);
+          this._text(ctx, name, 640, 552, 22, who.color, 900);
+          this._text(ctx, text, 640, 600, 22, PALETTE.washiLight, 600);
+          this._text(ctx, "Click or press Enter to continue  •  Esc to skip", 640, 646, 13, "#c9bfd0", 500);
+        }
+        _renderResult(ctx) {
+          const title = { paused: "PAUSED", won: "ENGINES RESTORED!", lost: "ENGINE FAILURE" }[this.phase];
+          const last = this.levelIndex === LEVELS.length - 1;
+          const note2 = {
+            paused: this.level.name,
+            won: last ? "Inkoria is saved. The revolution is over." : `${Math.ceil(this.sim.timeLeft)} seconds to spare.`,
+            lost: this.sim.reason
+          }[this.phase];
+          ctx.fillStyle = "rgba(10, 8, 14, 0.78)";
+          ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+          this._box(ctx, 290, 220, 700, 290, "#1b1624", PALETTE.gold);
+          this._text(ctx, title, 640, 290, 40, this.phase === "lost" ? PALETTE.vermilionGlow : PALETTE.goldLight, 900);
+          this._text(ctx, note2, 640, 355, 19, PALETTE.washiLight, 600);
+          const buttons = this._buttons();
+          buttons.forEach(([label], i) => {
+            const r = this._buttonRect(i, buttons.length);
+            this._box(ctx, r.x, r.y, r.w, r.h, i === 0 ? PALETTE.vermilion : "#332c3d");
+            this._text(ctx, label, r.x + r.w / 2, r.y + r.h / 2 + 1, 17, PALETTE.washiLight, 800);
+          });
+        }
+      };
+
+      // ../ct/js/main.js
+      var canvasEl = document.getElementById("gameCanvas");
+      var uiHintEl = document.getElementById("uiHint");
+      var responsiveCanvas = new ResponsiveCanvas(canvasEl);
+      var input = new InputManager(responsiveCanvas);
+      var activeScreen = null;
+      var transitionAlpha = 0;
+      var transitioningTo = null;
+      function setHint(text) {
+        if (uiHintEl) {
+          uiHintEl.textContent = text;
+        }
+      }
+      function go(screen) {
+        if (!transitioningTo) {
+          transitioningTo = screen;
+        }
+      }
+      var titleScreen = new TitleScreen(
+        () => go(loadingScreen),
+        // EXIT
+        (levelIndex) => {
+          gameScreen.setLevel(levelIndex);
+          go(gameScreen);
+        }
+      );
+      var gameScreen = new GameScreen(() => go(titleScreen));
+      var loadingScreen = new LoadingScreen(() => go(titleScreen));
+      activeScreen = loadingScreen;
+      activeScreen.enter();
+      setHint("Drag to paint ink & rev the tachometer");
+      var loop = new GameLoop(
+        (dt) => {
+          updateMusic(dt);
+          if (activeScreen && !transitioningTo) {
+            activeScreen.update(dt, input);
+          }
+          if (transitioningTo) {
+            transitionAlpha += dt * 2.2;
+            if (transitionAlpha >= 1) {
+              transitionAlpha = 1;
+              activeScreen = transitioningTo;
+              activeScreen.enter();
+              transitioningTo = null;
+              setHint("");
+            }
+          } else if (transitionAlpha > 0) {
+            transitionAlpha = Math.max(0, transitionAlpha - dt * 1.8);
+          }
+          input.endFrame();
+        },
+        () => {
+          responsiveCanvas.beginFrame();
+          const ctx = responsiveCanvas.ctx;
+          if (activeScreen) {
+            activeScreen.render(ctx);
+          }
+          if (transitionAlpha > 0) {
+            ctx.save();
+            ctx.fillStyle = PALETTE.inkDeep;
+            ctx.globalAlpha = transitionAlpha;
+            ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+            ctx.restore();
+          }
+          responsiveCanvas.endFrame();
+        }
+      );
+      loop.start();
+    })();
+  </script>
 </body>
+
 </html>
