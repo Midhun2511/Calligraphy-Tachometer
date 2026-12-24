@@ -1,0 +1,60 @@
+:root {
+  --ink-deep: #111014;
+  --ink-shadow: #1b1822;
+  --washi-warm: #f6efe2;
+  --washi-aged: #e5d8c0;
+  --vermilion: #d63b2f;
+  --gold: #d9a441;
+  --cyan-spirit: #3ec6d8;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, #231f2e 0%, #111014 70%, #09080c 100%);
+  font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, -apple-system, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.game-shell {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#gameCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  cursor: crosshair;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+}
+
+.ui-hint {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgba(246, 239, 226, 0.65);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  pointer-events: none;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+  transition: opacity 0.4s ease;
+}
