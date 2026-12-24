@@ -24,3 +24,19 @@ export const LOADING_TIPS = [
   'PRESS SPACE OR ENTER WHEN READY',
   'KEEP YOUR RHYTHM IN THE VERMILION ZONE',
 ];
+
+// ---- Player physics (world units are the 1280x720 virtual space) ----
+export const PLAYER_PHYSICS = {
+  walkSpeed: 175,       // px/s
+  runSpeed: 330,        // px/s
+  accel: 2200,          // px/s² ground acceleration
+  airAccel: 1200,       // px/s² air control
+  decel: 2600,          // px/s² ground friction when no input
+  jumpVelocity: -640,   // px/s (negative = up)
+  gravity: 1950,        // px/s²
+  maxFallSpeed: 1250,   // px/s terminal velocity
+  coyoteTime: 0.09,     // s of grace after leaving a ledge
+  jumpBufferTime: 0.11, // s of grace for early jump presses
+  width: 50,            // collision box width
+  height: 120,          // collision box height (feet → head)
+};

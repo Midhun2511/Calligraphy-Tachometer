@@ -1,6 +1,3 @@
-/**
- * Smooth requestAnimationFrame game loop with clamped delta time.
- */
 export class GameLoop {
   constructor(updateFn, renderFn) {
     this.updateFn = updateFn;
@@ -31,10 +28,8 @@ export class GameLoop {
     const rawDt = (now - this.lastTime) / 1000;
     this.lastTime = now;
     const dt = Math.min(rawDt, 0.05);
-
     this.updateFn(dt);
     this.renderFn();
-
     this.rafId = requestAnimationFrame(this._tick);
   }
 }

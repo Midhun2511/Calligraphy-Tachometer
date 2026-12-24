@@ -18,20 +18,16 @@ const LEVELS = [
   { id: 3, name: 'III. Obsidian Citadel', desc: 'High-speed duel against Lord Obsidian', difficulty: 'HARD', color: PALETTE.vermilionGlow },
 ];
 
-/**
- * Animated anime-style main menu with atmospheric steampunk background,
- * character showcase, and interactive buttons for Start Game, Level Selection,
- * Settings, Instructions, and Exit.
- */
 export class TitleScreen {
-  constructor(onExitToLoading) {
+  constructor(onExitToLoading, onStart) {
     this.onExitToLoading = onExitToLoading || null;
+    this.onStart = onStart || null;
     this.particles = new ParticleSystem();
     this.env = new SteampunkEnvironment();
     this.magicInk = new MagicInkEffects();
 
     this.time = 0;
-    this.activePanel = null; // null | 'levels' | 'settings' | 'instructions' | 'exit'
+    this.activePanel = null;
     this.hoveredIndex = -1;
     this.selectedIndex = 0;
     this.selectedLevel = 0;
@@ -89,7 +85,6 @@ export class TitleScreen {
       if (this.trail[i].life <= 0) this.trail.splice(i, 1);
     }
 
-    // Keyboard navigation
     if (input.wasKeyJustPressed('Escape') && this.activePanel) {
       this.activePanel = null;
       return;
@@ -141,8 +136,7 @@ export class TitleScreen {
     this.particles.emitInkBurst(r.x + r.w * 0.5, r.y + r.h * 0.5, 16, item.accent);
 
     if (item.id === 'start') {
-      // Visual confirmation burst; hook gameplay scene here next
-      this.activePanel = 'start_confirm';
+      if (this.onStart) this.onStart();
     } else {
       this.activePanel = item.id;
     }
@@ -152,7 +146,6 @@ export class TitleScreen {
     const p = input.pointer;
     if (!p.justPressed) return;
 
-    // Close button
     if (this._hitRect(p.x, p.y, this.panelCloseBtn)) {
       this.activePanel = null;
       return;
@@ -164,6 +157,7 @@ export class TitleScreen {
         if (this._hitRect(p.x, p.y, card)) {
           this.selectedLevel = i;
           this.magicInk.triggerBurst(card.x + card.w * 0.5, card.y + card.h * 0.5, LEVELS[i].color);
+          if (this.onStart) this.onStart();
         }
       }
     } else if (this.activePanel === 'settings') {
@@ -178,15 +172,8 @@ export class TitleScreen {
       const confirmBtn = { x: 460, y: 390, w: 170, h: 50 };
       const cancelBtn = { x: 650, y: 390, w: 170, h: 50 };
       if (this._hitRect(p.x, p.y, confirmBtn)) {
-        if (this.onExitToLoading) {
-          this.onExitToLoading();
-        }
+        if (this.onExitToLoading) this.onExitToLoading();
       } else if (this._hitRect(p.x, p.y, cancelBtn)) {
-        this.activePanel = null;
-      }
-    } else if (this.activePanel === 'start_confirm') {
-      const okBtn = { x: 540, y: 390, w: 200, h: 50 };
-      if (this._hitRect(p.x, p.y, okBtn)) {
         this.activePanel = null;
       }
     }
@@ -195,7 +182,6 @@ export class TitleScreen {
   render(ctx) {
     this.env.render(ctx, 'dark');
 
-    // Atmospheric radial crimson glow behind characters
     const glow = ctx.createRadialGradient(840, 380, 60, 840, 380, 420);
     glow.addColorStop(0, 'rgba(214, 59, 47, 0.28)');
     glow.addColorStop(0.55, 'rgba(62, 198, 216, 0.08)');
@@ -203,21 +189,15 @@ export class TitleScreen {
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
 
-    // Rotating rune ring behind showcase
     this.magicInk.renderRuneCircle(ctx, 840, 360, 235, PALETTE.goldLight, 0.2);
 
-    // Character trio showcase on the right side
     CHARACTER_ROSTER[0].draw(ctx, 645, 430, 0.96, this.time, this.hoveredIndex === 0);
     CHARACTER_ROSTER[2].draw(ctx, 1020, 420, 1.0, this.time, this.hoveredIndex === 1);
     CHARACTER_ROSTER[1].draw(ctx, 835, 445, 1.02, this.time, this.hoveredIndex === 2);
 
-    // Game Title header (left-aligned anime poster style)
     this._renderTitle(ctx);
-
-    // Menu buttons
     this._renderMenuButtons(ctx);
 
-    // Subtle pointer ink trail
     if (this.trail.length > 1) {
       ctx.save();
       ctx.lineCap = 'round';
@@ -241,7 +221,6 @@ export class TitleScreen {
       this.particles.renderSparks(ctx);
     }
 
-    // Active modal overlay
     if (this.activePanel) {
       this._renderPanel(ctx);
     }
@@ -251,7 +230,6 @@ export class TitleScreen {
     ctx.save();
     ctx.textAlign = 'left';
 
-    // Vermilion seal tag
     ctx.fillStyle = PALETTE.vermilion;
     ctx.fillRect(this.btnX, 74, 88, 26);
     ctx.fillStyle = PALETTE.washiLight;
@@ -281,7 +259,6 @@ export class TitleScreen {
       ctx.save();
       ctx.translate(r.x + offsetX, r.y);
 
-      // Slanted anime-style button body
       ctx.fillStyle = active ? 'rgba(28, 22, 36, 0.96)' : 'rgba(18, 15, 24, 0.78)';
       ctx.beginPath();
       ctx.moveTo(0, 0);
@@ -291,23 +268,19 @@ export class TitleScreen {
       ctx.closePath();
       ctx.fill();
 
-      // Left accent bar
       ctx.fillStyle = active ? item.accent : 'rgba(217, 164, 65, 0.45)';
       ctx.fillRect(0, 0, active ? 7 : 4, r.h);
 
-      // Subtle border
       ctx.strokeStyle = active ? item.accent : 'rgba(243, 212, 133, 0.28)';
       ctx.lineWidth = active ? 2 : 1.2;
       ctx.stroke();
 
-      // Kanji badge
       ctx.fillStyle = active ? item.accent : 'rgba(246, 239, 226, 0.5)';
       ctx.font = '700 20px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(item.glyph, 32, r.h * 0.5 + 1);
 
-      // Label
       ctx.fillStyle = active ? PALETTE.washiLight : 'rgba(246, 239, 226, 0.8)';
       ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'left';
@@ -319,12 +292,10 @@ export class TitleScreen {
   }
 
   _renderPanel(ctx) {
-    // Dim backdrop
     ctx.save();
     ctx.fillStyle = 'rgba(10, 8, 14, 0.72)';
     ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
 
-    // Panel container
     ctx.fillStyle = '#1b1624';
     ctx.strokeStyle = PALETTE.gold;
     ctx.lineWidth = 2.5;
@@ -363,15 +334,15 @@ export class TitleScreen {
         ctx.stroke();
 
         ctx.fillStyle = PALETTE.washiLight;
-        ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
-        ctx.fillText(lv.name, 404, y + 30);
+        ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(lv.name, 400, y + 28);
         ctx.fillStyle = 'rgba(246, 239, 226, 0.72)';
-        ctx.font = '500 14px "Segoe UI", system-ui, sans-serif';
-        ctx.fillText(lv.desc, 404, y + 54);
+        ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(lv.desc, 400, y + 54);
         ctx.textAlign = 'right';
         ctx.fillStyle = lv.color;
-        ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
-        ctx.fillText(lv.difficulty, 876, y + 30);
+        ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(lv.difficulty, 880, y + 28);
         ctx.textAlign = 'left';
       }
     } else if (this.activePanel === 'settings') {
@@ -402,16 +373,17 @@ export class TitleScreen {
     } else if (this.activePanel === 'instructions') {
       ctx.fillText('INSTRUCTIONS', 380, 206);
       const lines = [
-        '• Drag mouse or touch across the canvas to paint ink strokes.',
-        '• Faster strokes rev the Calligraphy Tachometer RPM needle.',
-        '• Keep your rhythm in the Vermilion Zone for spirit bursts.',
-        '• Use Arrow Keys / W-S and Enter to navigate menus.',
-        '• Press ESC at any time to close an active panel.',
+        '• Move Akiro with A/D or Left/Right.',
+        '• Hold Shift to run; tap Space / W / Up to jump.',
+        '• Hold jump longer for a higher leap.',
+        '• Move the mouse to make Akiro look at the cursor.',
+        '• Click anywhere to make Akiro wave and face that spot.',
+        '• R resets the playground; Esc pauses.',
       ];
       ctx.fillStyle = PALETTE.washiLight;
-      ctx.font = '600 17px "Segoe UI", system-ui, sans-serif';
+      ctx.font = '600 16px "Segoe UI", system-ui, sans-serif';
       lines.forEach((line, idx) => {
-        ctx.fillText(line, 386, 270 + idx * 50);
+        ctx.fillText(line, 386, 262 + idx * 42);
       });
     } else if (this.activePanel === 'exit') {
       ctx.textAlign = 'center';
@@ -432,22 +404,6 @@ export class TitleScreen {
       ctx.font = '800 17px "Segoe UI", system-ui, sans-serif';
       ctx.fillText('EXIT', 545, 416);
       ctx.fillText('CANCEL', 735, 416);
-    } else if (this.activePanel === 'start_confirm') {
-      ctx.textAlign = 'center';
-      ctx.fillText('READY TO BEGIN', 640, 276);
-      ctx.fillStyle = PALETTE.cyanGlow;
-      ctx.font = '800 20px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`Selected: ${LEVELS[this.selectedLevel].name}`, 640, 328);
-      ctx.fillStyle = 'rgba(246, 239, 226, 0.75)';
-      ctx.font = '500 15px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('Core gameplay stage can be wired directly to this button.', 640, 360);
-      ctx.fillStyle = PALETTE.vermilion;
-      ctx.beginPath();
-      ctx.roundRect(540, 390, 200, 50, 8);
-      ctx.fill();
-      ctx.fillStyle = PALETTE.washiLight;
-      ctx.font = '800 18px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('BACK TO MENU', 640, 416);
     }
 
     ctx.restore();

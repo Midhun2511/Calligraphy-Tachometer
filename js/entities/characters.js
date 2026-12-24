@@ -1,18 +1,12 @@
 import { PALETTE } from '../config.js';
 
-/**
- * Draws stylized, animated anime-inspired character sprites directly on Canvas
- * for Akiro, Mira, and Lord Obsidian.
- */
 export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   const breathe = Math.sin(time * 2.8) * 3;
   const sway = Math.sin(time * 3.4) * 8;
-
   ctx.save();
   ctx.translate(x, y + breathe);
   ctx.scale(scale, scale);
 
-  // Aura glow when highlighted
   if (highlighted) {
     const aura = ctx.createRadialGradient(0, -10, 15, 0, -10, 125);
     aura.addColorStop(0, 'rgba(255, 99, 82, 0.45)');
@@ -23,7 +17,7 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
     ctx.fill();
   }
 
-  // Flowing crimson scarf
+  // Scarf
   ctx.fillStyle = PALETTE.vermilion;
   ctx.beginPath();
   ctx.moveTo(-22, -20);
@@ -33,7 +27,7 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
 
-  // Giant calligraphy brush-blade behind shoulder
+  // Brush
   ctx.save();
   ctx.rotate(-0.42);
   ctx.fillStyle = '#3b2c20';
@@ -52,7 +46,7 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   ctx.fill();
   ctx.restore();
 
-  // Dark haori coat & brass tachometer shoulder pad
+  // Robe
   ctx.fillStyle = '#1b1d2b';
   ctx.beginPath();
   ctx.moveTo(-48, 86);
@@ -62,6 +56,7 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
 
+  // Gold trim
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -71,15 +66,16 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   ctx.lineTo(10, 86);
   ctx.stroke();
 
-  // Neck & head
+  // Neck
   ctx.fillStyle = '#f4d3b8';
   ctx.fillRect(-10, -34, 20, 20);
 
+  // Head
   ctx.beginPath();
   ctx.arc(0, -56, 30, 0, Math.PI * 2);
   ctx.fill();
 
-  // Anime eyes (amber-gold)
+  // Eyes
   ctx.fillStyle = PALETTE.inkDeep;
   ctx.fillRect(-16, -60, 10, 7);
   ctx.fillRect(6, -60, 10, 7);
@@ -87,7 +83,7 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   ctx.fillRect(-14, -58, 6, 4);
   ctx.fillRect(8, -58, 6, 4);
 
-  // Confident smirk
+  // Mouth
   ctx.strokeStyle = '#6e4234';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -95,7 +91,7 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   ctx.quadraticCurveTo(3, -38, 10, -44);
   ctx.stroke();
 
-  // Spiky dark-indigo anime hair
+  // Hair
   ctx.fillStyle = '#1e223d';
   ctx.beginPath();
   ctx.moveTo(-32, -52);
@@ -113,14 +109,12 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   ctx.lineTo(-22, -62);
   ctx.closePath();
   ctx.fill();
-
   ctx.restore();
 }
 
 export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   const breathe = Math.sin(time * 2.5 + 1.2) * 3;
   const sway = Math.sin(time * 3.1 + 1) * 7;
-
   ctx.save();
   ctx.translate(x, y + breathe);
   ctx.scale(scale, scale);
@@ -135,7 +129,7 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
     ctx.fill();
   }
 
-  // Flowing silver-teal twin-tails
+  // Hair tails
   ctx.fillStyle = '#7ad4df';
   ctx.beginPath();
   ctx.moveTo(-26, -64);
@@ -143,7 +137,6 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   ctx.quadraticCurveTo(-48, 8, -32, -28);
   ctx.closePath();
   ctx.fill();
-
   ctx.beginPath();
   ctx.moveTo(26, -64);
   ctx.quadraticCurveTo(70, -40, 64 + sway, 32);
@@ -151,7 +144,7 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
 
-  // Floating spirit-ink scroll ribbon
+  // Ribbon
   ctx.strokeStyle = PALETTE.cyanGlow;
   ctx.lineWidth = 4;
   ctx.beginPath();
@@ -159,7 +152,7 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   ctx.bezierCurveTo(-30, -10 - sway, 35, 36 + sway, 72, -16 - sway * 0.5);
   ctx.stroke();
 
-  // Steampunk scholar cloak
+  // Robe
   ctx.fillStyle = '#243442';
   ctx.beginPath();
   ctx.moveTo(-44, 86);
@@ -169,7 +162,7 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
 
-  // Cream scarf trim
+  // Collar
   ctx.fillStyle = PALETTE.washiLight;
   ctx.beginPath();
   ctx.moveTo(-28, -16);
@@ -180,14 +173,16 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
 
-  // Head
+  // Neck
   ctx.fillStyle = '#f8dcc4';
   ctx.fillRect(-9, -34, 18, 20);
+
+  // Head
   ctx.beginPath();
   ctx.arc(0, -56, 28, 0, Math.PI * 2);
   ctx.fill();
 
-  // Anime eyes (cyan spirit)
+  // Eyes
   ctx.fillStyle = PALETTE.inkDeep;
   ctx.fillRect(-15, -58, 9, 8);
   ctx.fillRect(6, -58, 9, 8);
@@ -195,7 +190,7 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   ctx.fillRect(-13, -55, 5, 4);
   ctx.fillRect(8, -55, 5, 4);
 
-  // Hair bangs
+  // Hair
   ctx.fillStyle = '#a4e3ec';
   ctx.beginPath();
   ctx.arc(0, -62, 30, Math.PI, Math.PI * 2);
@@ -207,7 +202,7 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
 
-  // Brass steampunk goggles on forehead
+  // Buns
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 4;
   ctx.fillStyle = '#3ec6d8';
@@ -219,13 +214,11 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   ctx.arc(13, -82, 10, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-
   ctx.restore();
 }
 
 export function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
   const breathe = Math.sin(time * 2.1 + 2.4) * 3.5;
-
   ctx.save();
   ctx.translate(x, y + breathe);
   ctx.scale(scale, scale);
@@ -240,7 +233,7 @@ export function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
     ctx.fill();
   }
 
-  // Spinning obsidian gear halo behind head
+  // Halo ring
   ctx.save();
   ctx.translate(0, -56);
   ctx.rotate(time * 0.6);
@@ -258,7 +251,7 @@ export function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
   }
   ctx.restore();
 
-  // Imposing shadow cloak
+  // Robe
   ctx.fillStyle = '#120f17';
   ctx.beginPath();
   ctx.moveTo(-64, 92);
@@ -268,7 +261,7 @@ export function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
 
-  // Gold-trimmed armor pauldrons
+  // Pauldrons
   ctx.fillStyle = '#241e2e';
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 2.5;
@@ -280,7 +273,6 @@ export function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-
   ctx.beginPath();
   ctx.moveTo(58, -14);
   ctx.lineTo(28, -32);
@@ -290,7 +282,7 @@ export function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
   ctx.fill();
   ctx.stroke();
 
-  // Obsidian helmet & horns
+  // Hood / helm
   ctx.fillStyle = '#181420';
   ctx.beginPath();
   ctx.moveTo(-26, -40);
@@ -308,7 +300,7 @@ export function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Glowing vermilion visor eyes
+  // Eyes glow
   ctx.fillStyle = PALETTE.vermilionGlow;
   ctx.shadowColor = PALETTE.vermilionGlow;
   ctx.shadowBlur = 12;
@@ -318,7 +310,6 @@ export function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
   ctx.lineTo(-16, -54);
   ctx.closePath();
   ctx.fill();
-
   ctx.beginPath();
   ctx.moveTo(18, -62);
   ctx.lineTo(4, -56);
@@ -326,7 +317,6 @@ export function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
   ctx.shadowBlur = 0;
-
   ctx.restore();
 }
 

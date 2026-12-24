@@ -3,10 +3,6 @@ import { ParticleSystem } from '../effects/particles.js';
 import { SteampunkEnvironment } from '../environment/steampunkBg.js';
 import { MagicInkEffects } from '../effects/magicInk.js';
 
-/**
- * Playable anime-inspired loading screen with animated steampunk parchment,
- * rotating gears, and magical ink brushstroke charging.
- */
 export class LoadingScreen {
   constructor(onReady) {
     this.onReady = onReady;
@@ -14,8 +10,8 @@ export class LoadingScreen {
     this.env = new SteampunkEnvironment();
     this.magicInk = new MagicInkEffects();
 
-    this.progress = 0; // 0..1
-    this.rpm = 0; // 0..1
+    this.progress = 0;
+    this.rpm = 0;
     this.targetRpm = 0.12;
     this.time = 0;
     this.tipIndex = 0;
@@ -56,8 +52,8 @@ export class LoadingScreen {
         this.strokeCount % 3 === 0
           ? PALETTE.vermilion
           : this.strokeCount % 3 === 1
-          ? PALETTE.cyan
-          : PALETTE.inkDeep;
+            ? PALETTE.cyan
+            : PALETTE.inkDeep;
 
       this.currentStroke = {
         points: [{ x: p.x, y: p.y, w: 12 }],
@@ -67,7 +63,11 @@ export class LoadingScreen {
       this.strokes.push(this.currentStroke);
       this.strokeCount++;
       this.particles.emitInkBurst(p.x, p.y, 8, inkColor);
-      this.magicInk.triggerBurst(p.x, p.y, inkColor === PALETTE.inkDeep ? PALETTE.goldLight : inkColor);
+      this.magicInk.triggerBurst(
+        p.x,
+        p.y,
+        inkColor === PALETTE.inkDeep ? PALETTE.goldLight : inkColor
+      );
     }
 
     if (p.down && this.currentStroke) {
@@ -92,7 +92,10 @@ export class LoadingScreen {
       this.currentStroke = null;
     }
 
-    if (this.ready && (input.wasKeyJustPressed('Space') || input.wasKeyJustPressed('Enter'))) {
+    if (
+      this.ready &&
+      (input.wasKeyJustPressed('Space') || input.wasKeyJustPressed('Enter'))
+    ) {
       this.onReady();
       return;
     }
@@ -107,9 +110,7 @@ export class LoadingScreen {
       const s = this.strokes[i];
       if (s !== this.currentStroke) {
         s.alpha -= dt * 0.22;
-        if (s.alpha <= 0) {
-          this.strokes.splice(i, 1);
-        }
+        if (s.alpha <= 0) this.strokes.splice(i, 1);
       }
     }
 

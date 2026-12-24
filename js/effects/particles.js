@@ -1,8 +1,5 @@
 import { VIRTUAL_WIDTH, VIRTUAL_HEIGHT, PALETTE } from '../config.js';
 
-/**
- * Manages drifting anime sakura petals and ink-splash spark particles.
- */
 export class ParticleSystem {
   constructor() {
     this.petals = [];
@@ -33,8 +30,7 @@ export class ParticleSystem {
       const angle = Math.random() * Math.PI * 2;
       const speed = 40 + Math.random() * 190;
       this.sparks.push({
-        x,
-        y,
+        x, y,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         radius: 2 + Math.random() * 4.5,
@@ -51,13 +47,11 @@ export class ParticleSystem {
       p.x += (p.speedX - windBoost * 90) * dt + Math.sin(p.swayPhase) * 14 * dt;
       p.y += (p.speedY + windBoost * 15) * dt;
       p.rot += p.rotSpeed * dt;
-
       if (p.x < -30 || p.y > VIRTUAL_HEIGHT + 30) {
         p.x = VIRTUAL_WIDTH + 20 + Math.random() * 120;
         p.y = -20 + Math.random() * (VIRTUAL_HEIGHT * 0.8);
       }
     }
-
     for (let i = this.sparks.length - 1; i >= 0; i--) {
       const s = this.sparks[i];
       s.life += dt;
@@ -65,9 +59,7 @@ export class ParticleSystem {
       s.y += s.vy * dt;
       s.vx *= 0.94;
       s.vy *= 0.94;
-      if (s.life >= s.maxLife) {
-        this.sparks.splice(i, 1);
-      }
+      if (s.life >= s.maxLife) this.sparks.splice(i, 1);
     }
   }
 

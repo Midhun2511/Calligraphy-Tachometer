@@ -1,26 +1,26 @@
-/**
- * Unified pointer (mouse + touch) and keyboard input tracker mapped to virtual canvas space.
- */
 export class InputManager {
   constructor(responsiveCanvas) {
     this.rc = responsiveCanvas;
     this.canvas = responsiveCanvas.canvas;
-
     this.pointer = {
-      x: 640,
-      y: 360,
-      prevX: 640,
-      prevY: 360,
-      vx: 0,
-      vy: 0,
+      x: 640, y: 360,
+      prevX: 640, prevY: 360,
+      vx: 0, vy: 0,
       speed: 0,
       down: false,
       justPressed: false,
       justReleased: false,
     };
-
     this.keys = new Set();
     this.justPressedKeys = new Set();
+    this.wheel = 0;
+
+    this._onWheel = (e) => {
+      e.preventDefault();
+      this._updatePointer(e.clientX, e.clientY);
+      this.wheel = -Math.sign(e.deltaY);
+    };
+    this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
 
     this._onPointerDown = this._onPointerDown.bind(this);
     this._onPointerMove = this._onPointerMove.bind(this);
@@ -44,7 +44,7 @@ export class InputManager {
     this.pointer.y = pt.y;
     this.pointer.vx = this.pointer.x - this.pointer.prevX;
     this.pointer.vy = this.pointer.y - this.pointer.prevY;
-    this.pointer.speed = Math.hypot(this.pointer.vx, this.pointer.vy);
+    this.pointer.speed += Math.hypot(this.pointer.vx, this.pointer.vy);
   }
 
   _onPointerDown(e) {
@@ -67,6 +67,7 @@ export class InputManager {
   }
 
   _onKeyDown(e) {
+    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     if (!this.keys.has(e.code)) {
       this.justPressedKeys.add(e.code);
     }
@@ -88,10 +89,12 @@ export class InputManager {
     this.pointer.vy = 0;
     this.pointer.speed = 0;
     this.justPressedKeys.clear();
+    this.wheel = 0;
   }
 
   destroy() {
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    this.canvas.removeEventListener('wheel', this._onWheel);
     window.removeEventListener('pointermove', this._onPointerMove);
     window.removeEventListener('pointerup', this._onPointerUp);
     window.removeEventListener('pointercancel', this._onPointerUp);

@@ -4,6 +4,7 @@ import { InputManager } from './core/input.js';
 import { GameLoop } from './core/loop.js';
 import { LoadingScreen } from './screens/loadingScreen.js';
 import { TitleScreen } from './screens/titleScreen.js';
+import { PlaygroundScreen } from './screens/playgroundScreen.js';
 
 const canvasEl = document.getElementById('gameCanvas');
 const uiHintEl = document.getElementById('uiHint');
@@ -16,17 +17,21 @@ let transitionAlpha = 0;
 let transitioningTo = null;
 
 function setHint(text) {
-  if (uiHintEl) {
-    uiHintEl.textContent = text;
-  }
+  if (uiHintEl) uiHintEl.textContent = text;
 }
 
-const titleScreen = new TitleScreen();
-const loadingScreen = new LoadingScreen(() => {
-  if (!transitioningTo) {
-    transitioningTo = titleScreen;
-  }
-});
+function go(screen) {
+  if (!transitioningTo) transitioningTo = screen;
+}
+
+let titleScreen, playgroundScreen, loadingScreen;
+
+titleScreen = new TitleScreen(
+  () => go(loadingScreen),    // EXIT → back to loading
+  () => go(playgroundScreen)  // START GAME / level card → playground
+);
+playgroundScreen = new PlaygroundScreen(() => go(titleScreen));
+loadingScreen = new LoadingScreen(() => go(titleScreen));
 
 activeScreen = loadingScreen;
 activeScreen.enter();
@@ -34,7 +39,7 @@ setHint('Drag to paint ink & rev the tachometer');
 
 const loop = new GameLoop(
   (dt) => {
-    if (activeScreen) {
+    if (activeScreen && !transitioningTo) {
       activeScreen.update(dt, input);
     }
 
@@ -45,7 +50,11 @@ const loop = new GameLoop(
         activeScreen = transitioningTo;
         activeScreen.enter();
         transitioningTo = null;
-        setHint('Calligraphy Tachometer — Initial Build Ready');
+        setHint(
+          activeScreen instanceof PlaygroundScreen
+            ? 'A/D move · Shift run · Space jump · Click to wave'
+            : ''
+        );
       }
     } else if (transitionAlpha > 0) {
       transitionAlpha = Math.max(0, transitionAlpha - dt * 1.8);
@@ -57,9 +66,7 @@ const loop = new GameLoop(
     responsiveCanvas.beginFrame();
     const ctx = responsiveCanvas.ctx;
 
-    if (activeScreen) {
-      activeScreen.render(ctx);
-    }
+    if (activeScreen) activeScreen.render(ctx);
 
     // Ink fade transition overlay
     if (transitionAlpha > 0) {
