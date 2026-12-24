@@ -1,15 +1,18 @@
 import { VIRTUAL_WIDTH, VIRTUAL_HEIGHT, PALETTE, LOADING_TIPS } from '../config.js';
 import { ParticleSystem } from '../effects/particles.js';
+import { SteampunkEnvironment } from '../environment/steampunkBg.js';
+import { MagicInkEffects } from '../effects/magicInk.js';
 
 /**
- * Playable anime-inspired loading screen.
- * Players can drag across the washi canvas to paint calligraphy strokes,
- * rev the tachometer needle, and charge the loading gauge faster.
+ * Playable anime-inspired loading screen with animated steampunk parchment,
+ * rotating gears, and magical ink brushstroke charging.
  */
 export class LoadingScreen {
   constructor(onReady) {
     this.onReady = onReady;
     this.particles = new ParticleSystem();
+    this.env = new SteampunkEnvironment();
+    this.magicInk = new MagicInkEffects();
 
     this.progress = 0; // 0..1
     this.rpm = 0; // 0..1
@@ -20,7 +23,6 @@ export class LoadingScreen {
     this.ready = false;
     this.strokeCount = 0;
 
-    // Persistent fading brushstroke segments
     this.strokes = [];
     this.currentStroke = null;
   }
@@ -45,23 +47,29 @@ export class LoadingScreen {
 
     const p = input.pointer;
 
-    // Start new brush stroke
     if (p.justPressed) {
       if (this.ready) {
         this.onReady();
         return;
       }
+      const inkColor =
+        this.strokeCount % 3 === 0
+          ? PALETTE.vermilion
+          : this.strokeCount % 3 === 1
+          ? PALETTE.cyan
+          : PALETTE.inkDeep;
+
       this.currentStroke = {
         points: [{ x: p.x, y: p.y, w: 12 }],
         alpha: 1,
-        hue: this.strokeCount % 3 === 0 ? PALETTE.vermilion : PALETTE.inkDeep,
+        hue: inkColor,
       };
       this.strokes.push(this.currentStroke);
       this.strokeCount++;
-      this.particles.emitInkBurst(p.x, p.y, 7, this.currentStroke.hue);
+      this.particles.emitInkBurst(p.x, p.y, 8, inkColor);
+      this.magicInk.triggerBurst(p.x, p.y, inkColor === PALETTE.inkDeep ? PALETTE.goldLight : inkColor);
     }
 
-    // Continue stroke & rev up tachometer
     if (p.down && this.currentStroke) {
       const speed = p.speed;
       if (speed > 1.2) {
@@ -84,20 +92,17 @@ export class LoadingScreen {
       this.currentStroke = null;
     }
 
-    // Keyboard shortcut to advance once loaded
     if (this.ready && (input.wasKeyJustPressed('Space') || input.wasKeyJustPressed('Enter'))) {
       this.onReady();
       return;
     }
 
-    // Gentle passive loading & RPM decay
     if (!this.ready) {
       this.progress = Math.min(1, this.progress + dt * 0.11);
     }
     this.targetRpm = Math.max(this.ready ? 0.65 : 0.12, this.targetRpm - dt * 0.55);
     this.rpm += (this.targetRpm - this.rpm) * Math.min(1, dt * 8);
 
-    // Fade old strokes slowly
     for (let i = this.strokes.length - 1; i >= 0; i--) {
       const s = this.strokes[i];
       if (s !== this.currentStroke) {
@@ -110,57 +115,26 @@ export class LoadingScreen {
 
     if (this.progress >= 1 && !this.ready) {
       this.ready = true;
-      this.particles.emitInkBurst(VIRTUAL_WIDTH * 0.5, VIRTUAL_HEIGHT * 0.52, 22, PALETTE.vermilion);
+      this.particles.emitInkBurst(VIRTUAL_WIDTH * 0.5, VIRTUAL_HEIGHT * 0.48, 26, PALETTE.vermilion);
+      this.magicInk.triggerBurst(VIRTUAL_WIDTH * 0.5, VIRTUAL_HEIGHT * 0.48, PALETTE.goldLight);
     }
 
+    this.env.update(dt, this.rpm);
+    this.magicInk.update(dt);
     this.particles.update(dt, this.rpm * 1.4);
   }
 
   render(ctx) {
-    this._renderBackground(ctx);
+    this.env.render(ctx, 'parchment');
+    this.magicInk.renderRuneCircle(ctx, VIRTUAL_WIDTH * 0.5, VIRTUAL_HEIGHT * 0.48, 210, PALETTE.vermilion, 0.22);
     this._renderSpeedLines(ctx);
     this._renderBrushStrokes(ctx);
     this._renderTachometer(ctx);
     this._renderHeaderAndFooter(ctx);
+    this.magicInk.renderWisps(ctx);
+    this.magicInk.renderBursts(ctx);
     this.particles.renderPetals(ctx);
     this.particles.renderSparks(ctx);
-  }
-
-  _renderBackground(ctx) {
-    // Warm anime washi parchment base
-    const grad = ctx.createRadialGradient(
-      VIRTUAL_WIDTH * 0.5,
-      VIRTUAL_HEIGHT * 0.45,
-      80,
-      VIRTUAL_WIDTH * 0.5,
-      VIRTUAL_HEIGHT * 0.5,
-      820
-    );
-    grad.addColorStop(0, PALETTE.washiLight);
-    grad.addColorStop(0.68, PALETTE.washiWarm);
-    grad.addColorStop(1, PALETTE.washiEdge);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
-
-    // Subtle rising sun motif behind tachometer
-    ctx.save();
-    ctx.translate(VIRTUAL_WIDTH * 0.5, VIRTUAL_HEIGHT * 0.48);
-    const pulse = 1 + Math.sin(this.time * 2.2) * 0.015;
-    ctx.fillStyle = 'rgba(214, 59, 47, 0.11)';
-    ctx.beginPath();
-    ctx.arc(0, 0, 215 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Decorative ink frame corners
-    ctx.save();
-    ctx.strokeStyle = 'rgba(18, 16, 22, 0.22)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(28, 28, VIRTUAL_WIDTH - 56, VIRTUAL_HEIGHT - 56);
-    ctx.strokeStyle = 'rgba(214, 59, 47, 0.35)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(36, 36, VIRTUAL_WIDTH - 72, VIRTUAL_HEIGHT - 72);
-    ctx.restore();
   }
 
   _renderSpeedLines(ctx) {
@@ -188,7 +162,7 @@ export class LoadingScreen {
     ctx.lineJoin = 'round';
     for (const s of this.strokes) {
       if (s.points.length < 2) continue;
-      ctx.globalAlpha = s.alpha * 0.82;
+      ctx.globalAlpha = s.alpha * 0.84;
       ctx.strokeStyle = s.hue;
       for (let i = 1; i < s.points.length; i++) {
         const a = s.points[i - 1];
@@ -214,14 +188,12 @@ export class LoadingScreen {
     ctx.save();
     ctx.translate(cx, cy);
 
-    // Outer ink ring
     ctx.strokeStyle = PALETTE.inkDeep;
     ctx.lineWidth = 10;
     ctx.beginPath();
     ctx.arc(0, 0, radius + 16, startAngle, endAngle);
     ctx.stroke();
 
-    // Progress arc (gold -> vermilion)
     const progAngle = startAngle + span * this.progress;
     ctx.strokeStyle = this.ready ? PALETTE.vermilion : PALETTE.gold;
     ctx.lineWidth = 8;
@@ -230,7 +202,6 @@ export class LoadingScreen {
     ctx.arc(0, 0, radius - 4, startAngle, progAngle);
     ctx.stroke();
 
-    // Redline zone
     ctx.strokeStyle = 'rgba(214, 59, 47, 0.5)';
     ctx.lineWidth = 12;
     ctx.lineCap = 'butt';
@@ -238,7 +209,6 @@ export class LoadingScreen {
     ctx.arc(0, 0, radius - 22, startAngle + span * 0.76, endAngle);
     ctx.stroke();
 
-    // Tick marks
     const ticks = 24;
     for (let i = 0; i <= ticks; i++) {
       const t = i / ticks;
@@ -254,7 +224,6 @@ export class LoadingScreen {
       ctx.stroke();
     }
 
-    // Needle
     const needleAngle = startAngle + span * this.rpm;
     ctx.save();
     ctx.rotate(needleAngle);
@@ -267,7 +236,6 @@ export class LoadingScreen {
     ctx.fill();
     ctx.restore();
 
-    // Center cap
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.beginPath();
     ctx.arc(0, 0, 18, 0, Math.PI * 2);
@@ -277,7 +245,6 @@ export class LoadingScreen {
     ctx.arc(0, 0, 7, 0, Math.PI * 2);
     ctx.fill();
 
-    // Percentage / Ready readout
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = PALETTE.inkDeep;
@@ -295,19 +262,16 @@ export class LoadingScreen {
     ctx.save();
     ctx.textAlign = 'center';
 
-    // Japanese seal badge
     ctx.fillStyle = PALETTE.vermilion;
     ctx.fillRect(VIRTUAL_WIDTH * 0.5 - 32, 54, 64, 24);
     ctx.fillStyle = PALETTE.washiLight;
     ctx.font = '700 13px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
     ctx.fillText('墨速計', VIRTUAL_WIDTH * 0.5, 71);
 
-    // Title
     ctx.fillStyle = PALETTE.inkDeep;
     ctx.font = '900 38px "Segoe UI", system-ui, sans-serif';
     ctx.fillText('CALLIGRAPHY TACHOMETER', VIRTUAL_WIDTH * 0.5, 122);
 
-    // Tip / prompt
     const pulse = 0.72 + Math.sin(this.time * 4) * 0.28;
     ctx.globalAlpha = this.ready ? pulse : 0.8;
     ctx.fillStyle = this.ready ? PALETTE.vermilion : PALETTE.inkMid;
