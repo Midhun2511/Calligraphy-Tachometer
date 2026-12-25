@@ -1,6 +1,6 @@
 import { VIRTUAL_WIDTH, VIRTUAL_HEIGHT, PALETTE } from '../config.js';
-import { MagicInkEffects } from '../magicInk.js';
-import { ParticleSystem } from '../particles.js';
+import { MagicInkEffects } from '../effects/magicInk.js';
+import { ParticleSystem } from '../effects/particles.js';
 
 /**
  * The Forbidden Ink Laboratory — advanced challenge stage featuring:

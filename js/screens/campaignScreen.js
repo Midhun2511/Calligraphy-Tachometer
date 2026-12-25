@@ -1,6 +1,6 @@
 import { VIRTUAL_WIDTH, VIRTUAL_HEIGHT, PALETTE } from '../config.js';
-import { MagicInkEffects } from '../magicInk.js';
-import { ParticleSystem } from '../particles.js';
+import { MagicInkEffects } from '../effects/magicInk.js';
+import { ParticleSystem } from '../effects/particles.js';
 
 const STORAGE_KEY = 'calligraphy_tachometer_campaign_v1';
 
