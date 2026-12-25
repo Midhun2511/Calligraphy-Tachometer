@@ -1,4 +1,4 @@
-import { PALETTE } from '../config.js';
+import { PALETTE } from './config.js';
 
 export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   const breathe = Math.sin(time * 2.8) * 3;
@@ -17,7 +17,6 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
     ctx.fill();
   }
 
-  // Scarf
   ctx.fillStyle = PALETTE.vermilion;
   ctx.beginPath();
   ctx.moveTo(-22, -20);
@@ -27,7 +26,6 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
 
-  // Brush
   ctx.save();
   ctx.rotate(-0.42);
   ctx.fillStyle = '#3b2c20';
@@ -46,7 +44,6 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   ctx.fill();
   ctx.restore();
 
-  // Robe
   ctx.fillStyle = '#1b1d2b';
   ctx.beginPath();
   ctx.moveTo(-48, 86);
@@ -56,7 +53,6 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
 
-  // Gold trim
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -66,16 +62,13 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   ctx.lineTo(10, 86);
   ctx.stroke();
 
-  // Neck
   ctx.fillStyle = '#f4d3b8';
   ctx.fillRect(-10, -34, 20, 20);
 
-  // Head
   ctx.beginPath();
   ctx.arc(0, -56, 30, 0, Math.PI * 2);
   ctx.fill();
 
-  // Eyes
   ctx.fillStyle = PALETTE.inkDeep;
   ctx.fillRect(-16, -60, 10, 7);
   ctx.fillRect(6, -60, 10, 7);
@@ -83,7 +76,6 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   ctx.fillRect(-14, -58, 6, 4);
   ctx.fillRect(8, -58, 6, 4);
 
-  // Mouth
   ctx.strokeStyle = '#6e4234';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -91,7 +83,6 @@ export function drawAkiro(ctx, x, y, scale, time, highlighted = false) {
   ctx.quadraticCurveTo(3, -38, 10, -44);
   ctx.stroke();
 
-  // Hair
   ctx.fillStyle = '#1e223d';
   ctx.beginPath();
   ctx.moveTo(-32, -52);
@@ -129,7 +120,6 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
     ctx.fill();
   }
 
-  // Hair tails
   ctx.fillStyle = '#7ad4df';
   ctx.beginPath();
   ctx.moveTo(-26, -64);
@@ -144,7 +134,6 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
 
-  // Ribbon
   ctx.strokeStyle = PALETTE.cyanGlow;
   ctx.lineWidth = 4;
   ctx.beginPath();
@@ -152,7 +141,6 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   ctx.bezierCurveTo(-30, -10 - sway, 35, 36 + sway, 72, -16 - sway * 0.5);
   ctx.stroke();
 
-  // Robe
   ctx.fillStyle = '#243442';
   ctx.beginPath();
   ctx.moveTo(-44, 86);
@@ -162,7 +150,6 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
 
-  // Collar
   ctx.fillStyle = PALETTE.washiLight;
   ctx.beginPath();
   ctx.moveTo(-28, -16);
@@ -173,16 +160,13 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
 
-  // Neck
   ctx.fillStyle = '#f8dcc4';
   ctx.fillRect(-9, -34, 18, 20);
 
-  // Head
   ctx.beginPath();
   ctx.arc(0, -56, 28, 0, Math.PI * 2);
   ctx.fill();
 
-  // Eyes
   ctx.fillStyle = PALETTE.inkDeep;
   ctx.fillRect(-15, -58, 9, 8);
   ctx.fillRect(6, -58, 9, 8);
@@ -190,7 +174,6 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   ctx.fillRect(-13, -55, 5, 4);
   ctx.fillRect(8, -55, 5, 4);
 
-  // Hair
   ctx.fillStyle = '#a4e3ec';
   ctx.beginPath();
   ctx.arc(0, -62, 30, Math.PI, Math.PI * 2);
@@ -202,7 +185,6 @@ export function drawMira(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
 
-  // Buns
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 4;
   ctx.fillStyle = '#3ec6d8';
@@ -233,7 +215,6 @@ export function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
     ctx.fill();
   }
 
-  // Halo ring
   ctx.save();
   ctx.translate(0, -56);
   ctx.rotate(time * 0.6);
@@ -251,7 +232,6 @@ export function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
   }
   ctx.restore();
 
-  // Robe
   ctx.fillStyle = '#120f17';
   ctx.beginPath();
   ctx.moveTo(-64, 92);
@@ -261,7 +241,6 @@ export function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
   ctx.closePath();
   ctx.fill();
 
-  // Pauldrons
   ctx.fillStyle = '#241e2e';
   ctx.strokeStyle = PALETTE.gold;
   ctx.lineWidth = 2.5;
@@ -282,7 +261,6 @@ export function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
   ctx.fill();
   ctx.stroke();
 
-  // Hood / helm
   ctx.fillStyle = '#181420';
   ctx.beginPath();
   ctx.moveTo(-26, -40);
@@ -300,7 +278,6 @@ export function drawLordObsidian(ctx, x, y, scale, time, highlighted = false) {
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Eyes glow
   ctx.fillStyle = PALETTE.vermilionGlow;
   ctx.shadowColor = PALETTE.vermilionGlow;
   ctx.shadowBlur = 12;

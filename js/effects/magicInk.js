@@ -1,4 +1,4 @@
-import { VIRTUAL_WIDTH, VIRTUAL_HEIGHT, PALETTE } from '../config.js';
+import { VIRTUAL_WIDTH, VIRTUAL_HEIGHT, PALETTE } from './config.js';
 
 export class MagicInkEffects {
   constructor() {

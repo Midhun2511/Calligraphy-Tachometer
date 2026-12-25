@@ -1,4 +1,4 @@
-import { VIRTUAL_WIDTH, VIRTUAL_HEIGHT, PALETTE } from '../config.js';
+import { VIRTUAL_WIDTH, VIRTUAL_HEIGHT, PALETTE } from './config.js';
 
 export class SteampunkEnvironment {
   constructor() {
@@ -64,6 +64,10 @@ export class SteampunkEnvironment {
       grad.addColorStop(0, PALETTE.washiLight);
       grad.addColorStop(0.65, PALETTE.washiWarm);
       grad.addColorStop(1, '#cbb692');
+    } else if (theme === 'ember') {
+      grad.addColorStop(0, '#3a1c1c');
+      grad.addColorStop(0.55, '#1f1114');
+      grad.addColorStop(1, '#0d0809');
     } else {
       grad.addColorStop(0, '#2a2230');
       grad.addColorStop(0.55, '#1d1724');
@@ -74,10 +78,11 @@ export class SteampunkEnvironment {
     ctx.save();
     for (const f of this.fibers) {
       const shimmer = 0.75 + 0.25 * Math.sin(this.time * 0.9 + f.x * 0.01);
-      ctx.strokeStyle =
-        theme === 'parchment'
-          ? `rgba(110, 82, 48, ${f.alpha * shimmer})`
-          : `rgba(217, 164, 65, ${f.alpha * shimmer})`;
+      let stroke;
+      if (theme === 'parchment') stroke = `rgba(110, 82, 48, ${f.alpha * shimmer})`;
+      else if (theme === 'ember') stroke = `rgba(255, 99, 82, ${f.alpha * shimmer})`;
+      else stroke = `rgba(217, 164, 65, ${f.alpha * shimmer})`;
+      ctx.strokeStyle = stroke;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(f.x, f.y);
@@ -162,6 +167,9 @@ export class SteampunkEnvironment {
       if (theme === 'parchment') {
         sg.addColorStop(0, `rgba(255, 250, 240, ${s.alpha * 1.3})`);
         sg.addColorStop(1, 'rgba(255, 250, 240, 0)');
+      } else if (theme === 'ember') {
+        sg.addColorStop(0, `rgba(255, 99, 82, ${s.alpha * 1.1})`);
+        sg.addColorStop(1, 'rgba(255, 99, 82, 0)');
       } else {
         sg.addColorStop(0, `rgba(243, 212, 133, ${s.alpha * 0.9})`);
         sg.addColorStop(1, 'rgba(243, 212, 133, 0)');

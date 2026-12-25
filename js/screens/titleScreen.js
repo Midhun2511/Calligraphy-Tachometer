@@ -13,15 +13,18 @@ const MENU_ITEMS = [
 ];
 
 const LEVELS = [
-  { id: 1, name: 'I. Ink Courtyard', desc: 'Master steady RPM & basic brush arcs', difficulty: 'EASY', color: PALETTE.cyanGlow },
-  { id: 2, name: 'II. Clockwork Foundry', desc: 'Fast gear rhythms & vermilion bursts', difficulty: 'NORMAL', color: PALETTE.goldLight },
-  { id: 3, name: 'III. Obsidian Citadel', desc: 'High-speed duel against Lord Obsidian', difficulty: 'HARD', color: PALETTE.vermilionGlow },
+  { id: 'apprentice', name: 'I. Apprentice Workshop', desc: 'Learn the coupled flywheels in a friendly dojo', difficulty: 'EASY', color: PALETTE.cyanGlow },
+  { id: 'foundry', name: 'II. Blotting Ink Factory', desc: 'Dodge ink spills, pools & patrolling blobs', difficulty: 'NORMAL', color: PALETTE.goldLight },
+  { id: 'tower', name: 'III. Clockwork Scroll Tower', desc: 'Four coupled wheels, multi-stage pressure', difficulty: 'HARD', color: PALETTE.vermilionGlow },
 ];
 
 export class TitleScreen {
-  constructor(onExitToLoading, onStart) {
+  constructor(onExitToLoading, onStart, onStartWorkshop = null, onStartFactory = null, onStartTower = null) {
     this.onExitToLoading = onExitToLoading || null;
     this.onStart = onStart || null;
+    this.onStartWorkshop = onStartWorkshop || null;
+    this.onStartFactory = onStartFactory || null;
+    this.onStartTower = onStartTower || null;
     this.particles = new ParticleSystem();
     this.env = new SteampunkEnvironment();
     this.magicInk = new MagicInkEffects();
@@ -41,14 +44,12 @@ export class TitleScreen {
       highContrast: false,
     };
 
-    // Left-aligned anime menu button layout
     this.btnX = 96;
     this.btnStartY = 236;
     this.btnW = 290;
     this.btnH = 54;
     this.btnGap = 16;
 
-    // Close button inside modal panels
     this.panelCloseBtn = { x: 896, y: 176, w: 38, h: 38 };
   }
 
@@ -157,7 +158,15 @@ export class TitleScreen {
         if (this._hitRect(p.x, p.y, card)) {
           this.selectedLevel = i;
           this.magicInk.triggerBurst(card.x + card.w * 0.5, card.y + card.h * 0.5, LEVELS[i].color);
-          if (this.onStart) this.onStart();
+          if (LEVELS[i].id === 'apprentice' && this.onStartWorkshop) {
+            this.onStartWorkshop();
+          } else if (LEVELS[i].id === 'foundry' && this.onStartFactory) {
+            this.onStartFactory();
+          } else if (LEVELS[i].id === 'tower' && this.onStartTower) {
+            this.onStartTower();
+          } else if (this.onStart) {
+            this.onStart();
+          }
         }
       }
     } else if (this.activePanel === 'settings') {
@@ -304,7 +313,6 @@ export class TitleScreen {
     ctx.fill();
     ctx.stroke();
 
-    // Close button
     ctx.fillStyle = PALETTE.vermilion;
     ctx.beginPath();
     ctx.roundRect(this.panelCloseBtn.x, this.panelCloseBtn.y, this.panelCloseBtn.w, this.panelCloseBtn.h, 6);

@@ -1,4 +1,4 @@
-import { VIRTUAL_WIDTH, VIRTUAL_HEIGHT } from '../config.js';
+import { VIRTUAL_WIDTH, VIRTUAL_HEIGHT } from './config.js';
 
 export class ResponsiveCanvas {
   constructor(canvas) {
