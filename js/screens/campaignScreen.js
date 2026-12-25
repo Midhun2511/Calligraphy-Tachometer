@@ -9,7 +9,11 @@ export const CAMPAIGN_LEVELS = [
     id: 1,
     name: 'I. Ink Courtyard',
     difficulty: 'EASY',
-    objective: 'Hold RPM inside the golden band to complete synchronization.',
+    objective: 'Sync 2 flywheels inside the golden band before time expires.',
+    flywheelCount: 2,
+    speedMult: 0.75,
+    pressureSensitivity: 0.6,
+    timeLimit: 60,
     syncMin: 0.36,
     syncMax: 0.72,
     fillRate: 0.24,
@@ -26,7 +30,11 @@ export const CAMPAIGN_LEVELS = [
     id: 2,
     name: 'II. Brass Workshop',
     difficulty: 'NORMAL',
-    objective: 'Stabilize RPM through mild pressure shifts & seal ink spills.',
+    objective: 'Balance 3 flywheels through pressure shifts & seal ink spills.',
+    flywheelCount: 3,
+    speedMult: 1.0,
+    pressureSensitivity: 0.9,
+    timeLimit: 70,
     syncMin: 0.42,
     syncMax: 0.69,
     fillRate: 0.21,
@@ -43,7 +51,11 @@ export const CAMPAIGN_LEVELS = [
     id: 3,
     name: 'III. Clockwork Factory',
     difficulty: 'HARD',
-    objective: 'Adapt to reversing shafts while sealing faster ink spills.',
+    objective: 'Sync 4 reversing flywheels while sealing faster ink spills.',
+    flywheelCount: 4,
+    speedMult: 1.3,
+    pressureSensitivity: 1.2,
+    timeLimit: 75,
     syncMin: 0.48,
     syncMax: 0.70,
     fillRate: 0.19,
@@ -60,7 +72,11 @@ export const CAMPAIGN_LEVELS = [
     id: 4,
     name: 'IV. Forbidden Ink Lab',
     difficulty: 'VERY HARD',
-    objective: 'Survive frequent surges & reversals with limited adjustments.',
+    objective: 'Master 5 flywheels under frequent surges & limited charges.',
+    flywheelCount: 5,
+    speedMult: 1.65,
+    pressureSensitivity: 1.55,
+    timeLimit: 80,
     syncMin: 0.54,
     syncMax: 0.72,
     fillRate: 0.17,
@@ -77,7 +93,11 @@ export const CAMPAIGN_LEVELS = [
     id: 5,
     name: 'V. Grand Ink Tower',
     difficulty: 'BOSS',
-    objective: 'Master the final flywheel storm to defeat Lord Obsidian.',
+    objective: 'Stabilize all 5 overdrive flywheels against Lord Obsidian.',
+    flywheelCount: 5,
+    speedMult: 2.0,
+    pressureSensitivity: 1.9,
+    timeLimit: 90,
     syncMin: 0.60,
     syncMax: 0.75,
     fillRate: 0.15,
@@ -265,6 +285,10 @@ export class CampaignScreen {
     // Active gameplay update
     const lv = CAMPAIGN_LEVELS[this.levelIndex];
     this.levelElapsed += dt;
+    if (this.levelElapsed >= lv.timeLimit) {
+      this.mode = 'defeat';
+      return;
+    }
     if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
 
     if (input.wasKeyJustPressed('KeyR') || (p.justPressed && this._hitRect(p.x, p.y, this.restartBtn))) {
@@ -350,7 +374,7 @@ export class CampaignScreen {
     }
 
     this.rpm += (this.targetRpm - this.rpm) * Math.min(1, dt * 4.5);
-    this.driveAngle += dt * this.driveDir * (0.65 + this.rpm * 2.8);
+    this.driveAngle += dt * this.driveDir * (0.65 + this.rpm * 2.8) * lv.speedMult;
     this.shake *= 0.88;
 
     const inSync = this.rpm >= lv.syncMin && this.rpm <= lv.syncMax;
@@ -360,7 +384,7 @@ export class CampaignScreen {
         this._handleVictory();
       }
     } else if (this.rpm > 0.85 || this.rpm < 0.16) {
-      this.stability = Math.max(0, this.stability - dt * 0.09);
+      this.stability = Math.max(0, this.stability - dt * 0.09 * lv.pressureSensitivity);
       if (this.stability <= 0) this.mode = 'defeat';
     }
 
@@ -565,7 +589,8 @@ export class CampaignScreen {
     ctx.textAlign = 'center';
     ctx.fillStyle = PALETTE.washiLight;
     ctx.font = '800 16px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`${lv.name}  •  ${lv.difficulty}`, VIRTUAL_WIDTH * 0.5, 36);
+    const timeLeft = Math.max(0, lv.timeLimit - this.levelElapsed).toFixed(1);
+    ctx.fillText(`${lv.name}  •  ${lv.flywheelCount} FLYWHEELS  •  ${timeLeft}s`, VIRTUAL_WIDTH * 0.5, 36);
 
     if (this.bannerTimer > 0) {
       ctx.fillStyle = PALETTE.goldLight;
