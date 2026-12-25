@@ -3,13 +3,18 @@ import { MagicInkEffects } from '../magicInk.js';
 import { ParticleSystem } from '../particles.js';
 import { drawLordObsidian } from '../entities/characters.js';
 
+const STAGE_NAMES = [
+  'STAGE I — CLOCKWORK AWAKENING',
+  'STAGE II — OVERDRIVE CASCADE',
+  'STAGE III — OBSIDIAN SINGULARITY',
+];
+
 /**
- * The Grand Ink Tower — Final Boss Arena featuring:
- * - Five monumental interconnected flywheels linked by glowing energy conduits
- * - Enormous steampunk cathedral pillars, pendulum arches, and obsidian dais
- * - Swirling magical ink storms with occasional ink-lightning strikes
- * - Dramatic eclipse & spotlight volumetric lighting
- * - Interactive Lord Obsidian boss encounter
+ * The Grand Ink Tower — Lord Obsidian's multi-stage mechanical boss challenge:
+ * - Five interconnected flywheels with changing speeds & stage-3 reversals
+ * - Moving ink hazards (sweeping dais waves + storm orbs)
+ * - Increasingly dangerous pressure fluctuations with redline warnings
+ * - Dramatic eclipse lighting, ink storms, and lightning strikes
  */
 export class GrandInkTower {
   constructor(onBackToMenu) {
@@ -20,23 +25,34 @@ export class GrandInkTower {
     this.time = 0;
     this.driveAngle = 0;
     this.driveDir = 1;
-    this.rpm = 0.55;
+    this.rpm = 0.45;
+    this.targetRpm = 0.45;
+    this.speedShiftTimer = 4.0;
     this.shake = 0;
 
+    // Pressure fluctuation system
+    this.pressure = 0.35; // 0..1
+    this.pressureTimer = 3.6;
+    this.pressureWarning = '';
+    this.pressureWarningTimer = 0;
+
     // Boss state
-    this.bossMaxHp = 100;
-    this.bossHp = 100;
+    this.bossMaxHp = 120;
+    this.bossHp = 120;
     this.bossHitFlash = 0;
     this.playerHp = 100;
-    this.phase = 1;
+    this.stage = 1;
+    this.stageBannerTimer = 2.4;
     this.victory = false;
     this.defeat = false;
 
-    // Boss orb projectiles during ink storm
+    // Moving ink hazards
     this.orbs = [];
-    this.orbTimer = 2.0;
+    this.orbTimer = 1.9;
+    this.waves = [];
+    this.waveTimer = 4.2;
 
-    // Magical ink storm streaks
+    // Magical ink storm rain
     this.stormDrops = [];
     for (let i = 0; i < 65; i++) {
       this.stormDrops.push({
@@ -49,19 +65,19 @@ export class GrandInkTower {
       });
     }
 
-    // Ink-lightning state
     this.lightningAlpha = 0;
-    this.lightningTimer = 4.2;
+    this.lightningTimer = 4.0;
     this.lightningX = 640;
 
-    // Five monumental interconnected flywheels arranged in a grand arc
+    // Five monumental interconnected flywheels
     this.flywheels = [
       { id: 'I', x: 175, y: 290, r: 95, teeth: 18, ratio: 1.0, rim: '#d9a441', core: PALETTE.cyanGlow },
       { id: 'II', x: 375, y: 175, r: 80, teeth: 16, ratio: -1.18, rim: '#c99b4f', core: PALETTE.vermilionGlow },
-      { id: 'III', x: 640, y: 150, r: 122, teeth: 24, ratio: 0.8, rim: PALETTE.vermilionGlow, core: PALETTE.goldLight },
+      { id: 'III', x: 640, y: 150, r: 122, teeth: 24, ratio: 0.8, rim: '#vermilionGlow', core: PALETTE.goldLight },
       { id: 'IV', x: 905, y: 175, r: 80, teeth: 16, ratio: -1.18, rim: '#c99b4f', core: PALETTE.vermilionGlow },
       { id: 'V', x: 1105, y: 290, r: 95, teeth: 18, ratio: 1.0, rim: '#d9a441', core: PALETTE.cyanGlow },
     ];
+    this.flywheels[2].rim = PALETTE.vermilionGlow;
 
     this.bossPos = { x: 640, y: 410 };
     this.backBtn = { x: 28, y: 24, w: 120, h: 38 };
@@ -71,13 +87,25 @@ export class GrandInkTower {
 
   enter() {
     this.time = 0;
+    this.driveAngle = 0;
+    this.driveDir = 1;
+    this.rpm = 0.45;
+    this.targetRpm = 0.45;
+    this.speedShiftTimer = 3.8;
+    this.pressure = 0.35;
+    this.pressureTimer = 3.6;
+    this.pressureWarning = '';
+    this.pressureWarningTimer = 0;
     this.bossHp = this.bossMaxHp;
     this.playerHp = 100;
-    this.phase = 1;
+    this.stage = 1;
+    this.stageBannerTimer = 2.4;
     this.victory = false;
     this.defeat = false;
     this.orbs = [];
     this.orbTimer = 1.8;
+    this.waves = [];
+    this.waveTimer = 4.0;
     this.strokes = [];
     this.currentStroke = null;
     this.shake = 0;
@@ -109,48 +137,80 @@ export class GrandInkTower {
       return;
     }
 
-    // Update phase from boss HP
-    const newPhase = this.bossHp > 60 ? 1 : this.bossHp > 28 ? 2 : 3;
-    if (newPhase !== this.phase) {
-      this.phase = newPhase;
+    if (this.stageBannerTimer > 0) this.stageBannerTimer = Math.max(0, this.stageBannerTimer - dt);
+    if (this.pressureWarningTimer > 0) this.pressureWarningTimer = Math.max(0, this.pressureWarningTimer - dt);
+
+    const newStage = this.bossHp > 80 ? 1 : this.bossHp > 40 ? 2 : 3;
+    if (newStage !== this.stage) {
+      this.stage = newStage;
+      this.stageBannerTimer = 2.6;
       this.driveDir *= -1;
-      this.shake = 18;
-      this.lightningAlpha = 0.85;
+      this.shake = 20;
+      this.lightningAlpha = 0.9;
+      this.pressure = Math.min(0.92, this.pressure + 0.18);
       this.magicInk.triggerBurst(this.bossPos.x, this.bossPos.y - 30, PALETTE.vermilionGlow);
+      this.particles.emitInkBurst(this.bossPos.x, this.bossPos.y - 30, 26, PALETTE.goldLight);
     }
 
-    // Brush/strike input to damage Lord Obsidian or deflect ink storm orbs
     if (!this.victory && !this.defeat) {
+      this.speedShiftTimer -= dt;
+      if (this.speedShiftTimer <= 0) {
+        if (this.stage === 1) {
+          this.targetRpm = 0.35 + Math.random() * 0.32;
+          this.speedShiftTimer = 4.2 + Math.random() * 1.5;
+        } else if (this.stage === 2) {
+          this.targetRpm = 0.45 + Math.random() * 0.45;
+          this.speedShiftTimer = 2.8 + Math.random() * 1.2;
+        } else {
+          this.targetRpm = 0.3 + Math.random() * 0.68;
+          if (Math.random() < 0.55) this.driveDir *= -1;
+          this.speedShiftTimer = 2.0 + Math.random() * 1.0;
+        }
+      }
+
+      this.pressureTimer -= dt;
+      if (this.pressureTimer <= 0) {
+        const swing = (this.stage === 1 ? 0.16 : this.stage === 2 ? 0.24 : 0.34) * (Math.random() < 0.72 ? 1 : -1);
+        this.pressure = Math.max(0.15, Math.min(1.0, this.pressure + swing));
+        this.pressureWarning = swing > 0 ? 'PRESSURE SPIKE ▲' : 'PRESSURE DROP ▼';
+        this.pressureWarningTimer = 1.6;
+        this.shake = Math.max(this.shake, swing > 0 ? 10 + this.stage * 3 : 6);
+        this.pressureTimer = Math.max(1.8, 4.4 - this.stage * 0.85) + Math.random() * 1.4;
+      }
+
+      if (this.pressure > 0.82) {
+        this.playerHp = Math.max(0, this.playerHp - dt * (3.5 + this.stage * 1.8));
+        if (this.playerHp <= 0) this.defeat = true;
+      } else {
+        this.pressure = Math.max(0.18, this.pressure - dt * 0.025);
+      }
+
       if (p.justPressed) {
         this.currentStroke = { points: [{ x: p.x, y: p.y, w: 12 }], alpha: 1 };
         this.strokes.push(this.currentStroke);
         this._handleStrike(p.x, p.y, 4);
       }
-
       if (p.down && this.currentStroke && p.speed > 1.5) {
         this.currentStroke.points.push({ x: p.x, y: p.y, w: Math.max(3, Math.min(18, 16 - p.speed * 0.14)) });
         if (this.currentStroke.points.length > 65) this.currentStroke.points.shift();
         this._handleStrike(p.x, p.y, dt * 16);
       }
-
       if (p.justReleased) {
         this.currentStroke = null;
       }
 
-      // Spawn boss ink storm orbs
       this.orbTimer -= dt;
       if (this.orbTimer <= 0) {
-        const angle = (Math.random() - 0.5) * Math.PI * 0.9 + Math.PI * 0.5;
-        const speed = 155 + this.phase * 48;
+        const speed = 155 + this.stage * 52;
         this.orbs.push({
-          x: this.bossPos.x + (Math.random() - 0.5) * 90,
+          x: this.bossPos.x + (Math.random() - 0.5) * 110,
           y: this.bossPos.y - 40,
-          vx: Math.cos(angle) * speed * (Math.random() < 0.5 ? -0.9 : 0.9),
-          vy: 110 + this.phase * 30,
+          vx: (Math.random() - 0.5) * speed * 1.15,
+          vy: 115 + this.stage * 32,
           r: 18,
-          color: this.phase === 3 ? PALETTE.vermilionGlow : PALETTE.cyanGlow,
+          color: this.stage === 3 ? PALETTE.vermilionGlow : PALETTE.cyanGlow,
         });
-        this.orbTimer = Math.max(0.85, 2.2 - this.phase * 0.42);
+        this.orbTimer = Math.max(0.72, 2.1 - this.stage * 0.42);
       }
 
       for (let i = this.orbs.length - 1; i >= 0; i--) {
@@ -158,16 +218,41 @@ export class GrandInkTower {
         o.x += o.vx * dt;
         o.y += o.vy * dt;
         if (o.y > VIRTUAL_HEIGHT - 30) {
-          this.playerHp = Math.max(0, this.playerHp - 12);
+          this.playerHp = Math.max(0, this.playerHp - 10);
           this.shake = Math.max(this.shake, 12);
-          this.particles.emitInkBurst(o.x, VIRTUAL_HEIGHT - 40, 14, o.color);
+          this.particles.emitInkBurst(o.x, VIRTUAL_HEIGHT - 40, 12, o.color);
           this.orbs.splice(i, 1);
+          if (this.playerHp <= 0) this.defeat = true;
+        }
+      }
+
+      if (this.stage >= 2) {
+        this.waveTimer -= dt;
+        if (this.waveTimer <= 0) {
+          const fromLeft = Math.random() < 0.5;
+          this.waves.push({
+            x: fromLeft ? -60 : VIRTUAL_WIDTH + 60,
+            y: 505 + Math.random() * 65,
+            vx: (fromLeft ? 1 : -1) * (210 + this.stage * 70),
+            w: 76,
+            h: 28,
+            color: this.stage === 3 ? PALETTE.vermilionGlow : PALETTE.goldLight,
+          });
+          this.waveTimer = this.stage === 3 ? 2.4 : 3.6;
+        }
+      }
+
+      for (let i = this.waves.length - 1; i >= 0; i--) {
+        const wv = this.waves[i];
+        wv.x += wv.vx * dt;
+        if (wv.x < -120 || wv.x > VIRTUAL_WIDTH + 120) {
+          this.playerHp = Math.max(0, this.playerHp - 8);
+          this.waves.splice(i, 1);
           if (this.playerHp <= 0) this.defeat = true;
         }
       }
     }
 
-    // Fade old strokes
     for (let i = this.strokes.length - 1; i >= 0; i--) {
       if (this.strokes[i] !== this.currentStroke) {
         this.strokes[i].alpha -= dt * 0.4;
@@ -175,11 +260,9 @@ export class GrandInkTower {
       }
     }
 
-    // Rotate monumental flywheels
-    this.rpm = 0.42 + this.phase * 0.16;
-    this.driveAngle += dt * this.driveDir * (0.65 + this.rpm * 2.2);
+    this.rpm += (this.targetRpm - this.rpm) * Math.min(1, dt * 3.5);
+    this.driveAngle += dt * this.driveDir * (0.7 + this.rpm * 2.9);
 
-    // Ink storm rain update
     for (const d of this.stormDrops) {
       d.x -= d.speed * 0.35 * dt;
       d.y += d.speed * dt;
@@ -189,12 +272,11 @@ export class GrandInkTower {
       }
     }
 
-    // Periodic ink-lightning strikes
     this.lightningTimer -= dt;
     if (this.lightningTimer <= 0) {
       this.lightningAlpha = 0.72;
       this.lightningX = 160 + Math.random() * (VIRTUAL_WIDTH - 320);
-      this.lightningTimer = Math.max(2.0, 5.2 - this.phase * 0.9) + Math.random() * 2;
+      this.lightningTimer = Math.max(1.8, 5.0 - this.stage * 0.9) + Math.random() * 2;
       this.shake = Math.max(this.shake, 8);
     }
     this.lightningAlpha = Math.max(0, this.lightningAlpha - dt * 2.6);
@@ -202,17 +284,31 @@ export class GrandInkTower {
     this.shake *= 0.88;
 
     this.magicInk.update(dt);
-    this.particles.update(dt, 1.0 + this.phase * 0.4);
+    this.particles.update(dt, 1.0 + this.stage * 0.45);
   }
 
   _handleStrike(px, py, dmg) {
-    // Check orb deflection first
+    for (let i = this.waves.length - 1; i >= 0; i--) {
+      const wv = this.waves[i];
+      if (Math.abs(px - wv.x) < wv.w * 0.65 && Math.abs(py - wv.y) < wv.h + 26) {
+        this.particles.emitInkBurst(wv.x, wv.y, 16, wv.color);
+        this.magicInk.triggerBurst(wv.x, wv.y, wv.color);
+        this.waves.splice(i, 1);
+        this.pressure = Math.max(0.15, this.pressure - 0.14);
+        this.bossHp = Math.max(0, this.bossHp - 5);
+        this.bossHitFlash = 0.9;
+        if (this.bossHp <= 0) this.victory = true;
+        return;
+      }
+    }
+
     for (let i = this.orbs.length - 1; i >= 0; i--) {
       const o = this.orbs[i];
       if (Math.hypot(px - o.x, py - o.y) < o.r + 30) {
         this.particles.emitInkBurst(o.x, o.y, 12, o.color);
         this.magicInk.triggerBurst(o.x, o.y, o.color);
         this.orbs.splice(i, 1);
+        this.pressure = Math.max(0.15, this.pressure - 0.08);
         this.bossHp = Math.max(0, this.bossHp - 3);
         this.bossHitFlash = 0.8;
         if (this.bossHp <= 0) this.victory = true;
@@ -220,7 +316,6 @@ export class GrandInkTower {
       }
     }
 
-    // Direct strike on Lord Obsidian
     if (Math.hypot(px - this.bossPos.x, py - (this.bossPos.y - 24)) < 98) {
       this.bossHp = Math.max(0, this.bossHp - dmg);
       this.bossHitFlash = 1;
@@ -246,6 +341,7 @@ export class GrandInkTower {
     this._renderVolumetricLighting(ctx);
     this._renderBossArenaDais(ctx);
     this._renderLordObsidianBoss(ctx);
+    this._renderWaves(ctx);
     this._renderOrbs(ctx);
     this._renderInkStorm(ctx);
     this._renderBrushStrokes(ctx);
@@ -270,7 +366,6 @@ export class GrandInkTower {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
 
-    // Massive crimson eclipse halo behind central flywheel
     const glow = ctx.createRadialGradient(640, 210, 40, 640, 210, 460);
     glow.addColorStop(0, 'rgba(214, 59, 47, 0.5)');
     glow.addColorStop(0.45, 'rgba(214, 59, 47, 0.16)');
@@ -283,22 +378,18 @@ export class GrandInkTower {
 
   _renderMechanicalStructures(ctx) {
     ctx.save();
-    // Towering cathedral iron pillars left & right
     const pillars = [65, 290, 990, 1215];
     for (const px of pillars) {
       ctx.fillStyle = '#18121f';
       ctx.fillRect(px - 28, 0, 56, VIRTUAL_HEIGHT);
       ctx.fillStyle = 'rgba(217, 164, 65, 0.18)';
       ctx.fillRect(px - 6, 0, 12, VIRTUAL_HEIGHT);
-
-      // Horizontal rivet ribs
       ctx.fillStyle = '#2d2236';
       for (let ry = 40; ry < VIRTUAL_HEIGHT; ry += 88) {
         ctx.fillRect(px - 34, ry, 68, 12);
       }
     }
 
-    // Sweeping overhead gothic-steampunk arch
     ctx.strokeStyle = '#33263d';
     ctx.lineWidth = 22;
     ctx.beginPath();
@@ -314,7 +405,6 @@ export class GrandInkTower {
   }
 
   _renderEnergyConduitsAndFlywheels(ctx) {
-    // Glowing conduits interconnecting all five flywheels
     ctx.save();
     for (let i = 0; i < this.flywheels.length - 1; i++) {
       const a = this.flywheels[i];
@@ -327,7 +417,7 @@ export class GrandInkTower {
       ctx.stroke();
 
       ctx.save();
-      ctx.strokeStyle = this.phase >= 2 ? PALETTE.vermilionGlow : PALETTE.cyanGlow;
+      ctx.strokeStyle = this.stage >= 2 ? PALETTE.vermilionGlow : PALETTE.cyanGlow;
       ctx.lineWidth = 3;
       ctx.setLineDash([14, 14]);
       ctx.lineDashOffset = -this.driveAngle * 42;
@@ -339,12 +429,10 @@ export class GrandInkTower {
     }
     ctx.restore();
 
-    // Draw the five flywheels
     for (const fw of this.flywheels) {
       ctx.save();
       ctx.translate(fw.x, fw.y);
       ctx.rotate(this.driveAngle * fw.ratio);
-
       const outer = fw.r + 12;
       const inner = fw.r - 4;
       ctx.fillStyle = '#1a1321';
@@ -388,7 +476,6 @@ export class GrandInkTower {
   }
 
   _renderVolumetricLighting(ctx) {
-    // Dramatic diagonal spotlight beams converging on the arena
     ctx.save();
     const beams = [
       { topX: 260, botX: 640, color: 'rgba(243, 212, 133, 0.07)' },
@@ -409,7 +496,6 @@ export class GrandInkTower {
   }
 
   _renderBossArenaDais(ctx) {
-    // Grand obsidian battle platform
     ctx.save();
     ctx.fillStyle = '#140e1c';
     ctx.strokeStyle = PALETTE.gold;
@@ -423,8 +509,7 @@ export class GrandInkTower {
     ctx.fill();
     ctx.stroke();
 
-    // Glowing arena rune ring on floor
-    ctx.strokeStyle = this.phase === 3 ? PALETTE.vermilionGlow : PALETTE.cyanGlow;
+    ctx.strokeStyle = this.stage === 3 ? PALETTE.vermilionGlow : PALETTE.cyanGlow;
     ctx.globalAlpha = 0.45 + Math.sin(this.time * 4) * 0.15;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -441,6 +526,23 @@ export class GrandInkTower {
     }
     const hoverY = Math.sin(this.time * 2.2) * 8;
     drawLordObsidian(ctx, this.bossPos.x, this.bossPos.y + hoverY, 1.42, this.time, true);
+    ctx.restore();
+  }
+
+  _renderWaves(ctx) {
+    ctx.save();
+    for (const wv of this.waves) {
+      ctx.fillStyle = '#160e1f';
+      ctx.strokeStyle = wv.color;
+      ctx.lineWidth = 3;
+      ctx.shadowColor = wv.color;
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.roundRect(wv.x - wv.w * 0.5, wv.y - wv.h * 0.5, wv.w, wv.h, 14);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
     ctx.restore();
   }
 
@@ -471,7 +573,7 @@ export class GrandInkTower {
     ctx.lineWidth = 2;
     for (const d of this.stormDrops) {
       ctx.strokeStyle = d.color;
-      ctx.globalAlpha = d.alpha * (0.65 + this.phase * 0.14);
+      ctx.globalAlpha = d.alpha * (0.65 + this.stage * 0.14);
       ctx.beginPath();
       ctx.moveTo(d.x, d.y);
       ctx.lineTo(d.x - d.len * 0.35, d.y + d.len);
@@ -521,7 +623,12 @@ export class GrandInkTower {
 
   _renderHUD(ctx) {
     ctx.save();
-    // Back button
+    if (this.pressure > 0.8) {
+      ctx.strokeStyle = `rgba(214, 59, 47, ${0.28 + Math.sin(this.time * 12) * 0.22})`;
+      ctx.lineWidth = 26;
+      ctx.strokeRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+    }
+
     ctx.fillStyle = 'rgba(20, 15, 24, 0.86)';
     ctx.strokeStyle = PALETTE.gold;
     ctx.lineWidth = 1.8;
@@ -535,12 +642,11 @@ export class GrandInkTower {
     ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
     ctx.fillText('← MENU (ESC)', this.backBtn.x + this.backBtn.w * 0.5, this.backBtn.y + this.backBtn.h * 0.5);
 
-    // Boss HP Bar
     const bw = 460;
     const bx = VIRTUAL_WIDTH * 0.5 - bw * 0.5;
     ctx.fillStyle = PALETTE.vermilionGlow;
     ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`GRAND INK TOWER  •  LORD OBSIDIAN (PHASE ${this.phase})`, VIRTUAL_WIDTH * 0.5, 24);
+    ctx.fillText(`LORD OBSIDIAN  •  ${STAGE_NAMES[this.stage - 1]}`, VIRTUAL_WIDTH * 0.5, 24);
     ctx.fillStyle = 'rgba(0,0,0,0.72)';
     ctx.fillRect(bx, 38, bw, 16);
     ctx.fillStyle = PALETTE.vermilionGlow;
@@ -549,14 +655,36 @@ export class GrandInkTower {
     ctx.lineWidth = 1.5;
     ctx.strokeRect(bx, 38, bw, 16);
 
-    // Player Stability Bar (bottom center)
+    ctx.textAlign = 'right';
+    ctx.fillStyle = this.pressure > 0.8 ? PALETTE.vermilionGlow : PALETTE.goldLight;
+    ctx.font = '800 16px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`PRESSURE ${Math.floor(this.pressure * 100)}%`, VIRTUAL_WIDTH - 28, 30);
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillRect(VIRTUAL_WIDTH - 190, 42, 162, 10);
+    ctx.fillStyle = this.pressure > 0.8 ? PALETTE.vermilionGlow : PALETTE.cyanGlow;
+    ctx.fillRect(VIRTUAL_WIDTH - 190, 42, 162 * this.pressure, 10);
+    ctx.fillStyle = 'rgba(246, 239, 226, 0.72)';
+    ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`SHAFT ${this.driveDir > 0 ? 'CW ↻' : 'CCW ↺'} • ${Math.floor(this.rpm * 10000)} RPM`, VIRTUAL_WIDTH - 28, 66);
+
+    ctx.textAlign = 'center';
+    if (this.stageBannerTimer > 0) {
+      ctx.fillStyle = PALETTE.goldLight;
+      ctx.font = '900 26px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(STAGE_NAMES[this.stage - 1], VIRTUAL_WIDTH * 0.5, 104);
+    } else if (this.pressureWarningTimer > 0) {
+      ctx.fillStyle = PALETTE.vermilionGlow;
+      ctx.font = '900 18px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(`⚠ ${this.pressureWarning}`, VIRTUAL_WIDTH * 0.5, 104);
+    }
+
     ctx.fillStyle = 'rgba(0,0,0,0.72)';
     ctx.fillRect(VIRTUAL_WIDTH * 0.5 - 150, VIRTUAL_HEIGHT - 28, 300, 12);
-    ctx.fillStyle = PALETTE.cyanGlow;
+    ctx.fillStyle = this.playerHp > 35 ? PALETTE.cyanGlow : PALETTE.vermilionGlow;
     ctx.fillRect(VIRTUAL_WIDTH * 0.5 - 150, VIRTUAL_HEIGHT - 28, 300 * (this.playerHp / 100), 12);
     ctx.fillStyle = PALETTE.washiLight;
     ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('STRIKE BOSS & DEFLECT STORM ORBS', VIRTUAL_WIDTH * 0.5, VIRTUAL_HEIGHT - 38);
+    ctx.fillText('SLASH BOSS, SHATTER WAVES & DEFLECT ORBS TO VENT PRESSURE', VIRTUAL_WIDTH * 0.5, VIRTUAL_HEIGHT - 38);
     ctx.restore();
   }
 
